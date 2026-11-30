@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-2493
+43275
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -160,7 +160,7 @@ End Function
 'TEST BEGINS
 '------------------------------------------------------------
 result = 1
-cardowner = inputbox ("Which card do u want to test?" & vbcrlf & "1) Felica Lite-S" & vbcrlf & "2)  Felica Lite-S_Kate", vbokonly)
+cardowner = inputbox ("Which card do u want to test?" & vbcrlf & "1) Felica Lite-S" & vbcrlf & "2) Felica Lite-S_Kate", vbokonly)
 
 
 DL.ResetReceiveCounter
@@ -200,7 +200,7 @@ If result <> 0 Then
    if cardowner = 1 then  
       DL.SendSequence "Normal Read S_PAD1 -- 00"
          result = DL.WaitForSequence("Normal Read S_PAD1 -- 00", 1, 25)
-         result = DL.WaitForSequence("Normal Read S_PAD1 -- 00", 1, 1000) 'for testing
+         'result = DL.WaitForSequence("Normal Read S_PAD1 -- 00", 1, 1000) 'for testing
    end if
 
    if cardowner = 2 then  

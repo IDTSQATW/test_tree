@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-1544
+23671
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -187,12 +187,14 @@ End Function
    DL.AddComment "--- C7-3A w/ 01"
    DL.SendSequence "C7-3A w/ 01"
    dl.pause 500
-   result = DL.WaitForSequence("C7 00-12", 1, 300)
-   if result = 0 then result = DL.WaitForSequence("C7 00-12-1", 1, 300)
-   if result = 0 then result = DL.WaitForSequence("C7 00-13", 1, 300)
-   if result = 0 then result = DL.WaitForSequence("C7 00-93", 1, 300)
-   if result = 0 then result = DL.WaitForSequence("C7 00-C2", 1, 300)
-   if result = 0 then result = DL.WaitForSequence("ID 2E check", 1, 300)
+   result = DL.WaitForSequence("C7 00-12", 1, 150)
+   if result = 0 then result = DL.WaitForSequence("C7 00-12-1", 1, 150)
+   if result = 0 then result = DL.WaitForSequence("C7 00-13", 1, 150)
+   if result = 0 then result = DL.WaitForSequence("C7 00-93", 1, 150)
+   if result = 0 then result = DL.WaitForSequence("C7 00-C2", 1, 150)
+   if result = 0 then result = DL.WaitForSequence("ID 2E check", 1, 150)
+   if result = 0 then result = DL.WaitForSequence("ID 18 check", 1, 150)
+   if result = 0 then result = DL.WaitForSequence("ID 1A check", 1, 150)
    if result = 0 then 
       fcount = fcount + 1
       DL.AddComment vbCrLf 

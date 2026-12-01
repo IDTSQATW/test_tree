@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-44605
+20460
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -214,15 +214,6 @@ End Function
 '------------------------------------------------------------
 'TEST BEGINS
 '------------------------------------------------------------Pre-condition
-If result <> 0 Then
-   dl.resetreceivecounter
-   DL.AddComment "--- Data Encrypt disable"
-   DL.SendSequence "Data Encrypt disable"
-   result = DL.WaitForSequence("C7 00", 1, 2000)
-   if result = 0 then dl.addcomment vbcrlf & vbcrlf & "** Please set data encryption off first... (C7-36 = 00)"
-   dl.pause 500
-End If
-
 if readerType <> "NEO2" then
 If result <> 0 Then
    dl.resetreceivecounter
@@ -237,10 +228,17 @@ end if
 If result <> 0 Then
    dl.resetreceivecounter
    dl.addcomment vbcrlf
+   DL.AddComment "--- Data Encrypt Enable (ALL)"
+   DL.SendSequence "Data Encrypt Enable (ALL)"
+   result = DL.WaitForSequence("C7 00", 1, 2000)
+End If
+
+If result <> 0 Then
+   dl.resetreceivecounter
+   dl.addcomment vbcrlf
    DL.AddComment "--- (04-00) DFED3F disable VAS Encryption"
    DL.SendSequence "(04-00) DFED3F disable VAS Encryption"
    result = DL.WaitForSequence("04 00", 1, 2000)
-   dl.pause 500
 End If
 
 If result <> 0 Then
@@ -249,7 +247,6 @@ If result <> 0 Then
    DL.AddComment "--- (04-00) DFEF4B Enable Transact Output"
    DL.SendSequence "(04-00) DFEF4B Enable Transact Output"
    result = DL.WaitForSequence("04 00", 1, 2000)
-   dl.pause 500
 End If
 
 If result <> 0 Then
@@ -258,7 +255,7 @@ If result <> 0 Then
    DL.AddComment "--- Poll on demand"
    DL.SendSequence "Poll on demand"
    result = DL.WaitForSequence("01 00", 1, 2000)
-   dl.pause 500
+   dl.pause 300
 End If
 
 If result <> 0 Then
@@ -268,7 +265,6 @@ If result <> 0 Then
    if readerType <> "NEO2" then DL.SendSequence "Burst mode off"
    if readerType = "NEO2" then DL.SendSequence "Burst mode off (NEO2)"
    result = DL.WaitForSequence("04 00", 1, 3000)
-   dl.pause 500
 End If
 '------------------------------------------------------------Start test
 If result <> 0 Then
@@ -276,21 +272,21 @@ If result <> 0 Then
    dl.addcomment vbcrlf
    DL.AddComment "--- (C7-6D) Del Campus Card Key Block"
    DL.SendSequence "(C7-6D) Del Campus Card Key Block"
-   dl.pause 600
+   dl.pause 300
 End If
 If result <> 0 Then
    dl.resetreceivecounter
    dl.addcomment vbcrlf
    DL.AddComment "--- (C7-69) Del BlackBoard Private Key"
    DL.SendSequence "(C7-69) Del BlackBoard Private Key"
-   dl.pause 600
+   dl.pause 300
 End If
 If result <> 0 Then
    dl.resetreceivecounter
    dl.addcomment vbcrlf
    DL.AddComment "--- (C7-69) Del BlackBoard LTPK"
    DL.SendSequence "(C7-69) Del BlackBoard LTPK"
-   dl.pause 600
+   dl.pause 300
 End If
 
 If result <> 0 Then

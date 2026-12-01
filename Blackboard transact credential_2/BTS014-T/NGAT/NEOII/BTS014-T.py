@@ -120,8 +120,11 @@ if (Result):
 				else:
 					DL.SetWindowText("Red", "Tag DFED44: FAIL")
 					DL.fails=DL.fails+1
-				
 				time.sleep(1)
+			else:
+				DL.fails=DL.fails+1
+else:
+	DL.fails=DL.fails+1
                 
 if(0 < (DL.fails + DL.warnings)):
 	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))

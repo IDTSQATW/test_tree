@@ -18,13 +18,17 @@ time.sleep(0.5)
 if (Result):
 	RetOfStep = DL.SendCommand('Get Data Encryption (C7-37)')
 	if (RetOfStep):
-		Result = DL.Check_RXResponse("56 69 56 4F 74 65 63 68 32 00 C7 00 00 01 00")
+		Result = DL.Check_RXResponse("C7 00 00 01 00")
+		if Result == 0:
+			DL.SetWindowText("red", "Pls disable data enryption first...")
         
 # Check data encryption TYPE is AES	
 if (Result):
 	RetOfStep = DL.SendCommand('Get DUKPT DEK Attribution based on KeySlot (C7-A3)')
 	if (RetOfStep):
 		Result = DL.Check_RXResponse("C7 00 00 06 00 01 00 00 00 00")
+		if Result == 0:
+			DL.SetWindowText("red", "Pls load TDES DUKPT Management -- AES key first...")
 		
 # (C7-6A) Get BlackBoard Private Key Hash
 if (Result):

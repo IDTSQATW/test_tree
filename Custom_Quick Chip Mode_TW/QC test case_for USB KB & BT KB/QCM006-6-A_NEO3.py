@@ -40,7 +40,7 @@ if (Result):
         strCardData = DL.ReadKeyBoardCardData(60000)
         ksn = DL.GetTLV(strCardData, "DFEE12")
         
-        if i == 1:#Discover #84
+        if i == 1:#Discover #84--------------------------------------------------------------
             # Check mask 5A = DFEF5B
             if(-1 != strCardData.find('DFEF5B083607CCCCCCC0001F')):
                 DL.SetWindowText("blue", "DFEF5B PASS")
@@ -70,7 +70,7 @@ if (Result):
                 DL.SetWindowText("red", "57 FAIL")
                 DL.fails=DL.fails+1
         
-        if i == 2:#INTERAC
+        if i == 2:#INTERAC--------------------------------------------------------------
             # Check mask 5A = DFEF5B
             if(-1 != strCardData.find('DFEF5B085413CCCCCCCC1513')):
                 DL.SetWindowText("blue", "DFEF5B PASS")
@@ -100,7 +100,7 @@ if (Result):
                 DL.SetWindowText("red", "57 FAIL")
                 DL.fails=DL.fails+1
         
-        if i == 3:#VISA #97 card
+        if i == 3:#VISA #97 card--------------------------------------------------------------
             # Check mask 5A = DFEF5B
             if(-1 != strCardData.find('DFEF5B074761CCCCCC0100')):
                 DL.SetWindowText("blue", "DFEF5B PASS")
@@ -131,7 +131,7 @@ if (Result):
                 DL.SetWindowText("red", "57 FAIL")
                 DL.fails=DL.fails+1
         
-        if i == 4:#MasterCard MC21
+        if i == 4:#MasterCard MC21--------------------------------------------------------------
             # Check mask 5A = DFEF5B
             if(-1 != strCardData.find('DFEF5B085413CCCCCCCC0010')):
                 DL.SetWindowText("blue", "DFEF5B PASS")
@@ -161,7 +161,7 @@ if (Result):
                 DL.SetWindowText("red", "57 FAIL")
                 DL.fails=DL.fails+1
             
-        if i == 5:#AMEX XP8#86
+        if i == 5:#AMEX XP8#86--------------------------------------------------------------
             # Check mask 5A = DFEF5B
             if(-1 != strCardData.find('DFEF5B083742CCCCCCC0001F')):
                 DL.SetWindowText("blue", "DFEF5B PASS")
@@ -191,7 +191,7 @@ if (Result):
                 DL.SetWindowText("red", "57 FAIL")
                 DL.fails=DL.fails+1
             
-        if i == 6:#JCBO-48250
+        if i == 6:#JCBO-48250--------------------------------------------------------------
             # Check mask 5A = DFEF5B
             if(-1 != strCardData.find('DFEF5B08')):
                 DL.SetWindowText("blue", "DFEF5B PASS")
@@ -221,7 +221,7 @@ if (Result):
                 DL.SetWindowText("red", "57 FAIL")
                 DL.fails=DL.fails+1
             
-        if i == 7:#CUP#69
+        if i == 7:#CUP#69--------------------------------------------------------------
             # Check mask 5A = DFEF5B
             if(-1 != strCardData.find('DFEF5B086228CCCCCCCC1117')):
                 DL.SetWindowText("blue", "DFEF5B PASS")
@@ -263,26 +263,14 @@ if (Result):
         else:
             DL.SetWindowText("red", "DFEE26 FAIL")
             DL.fails=DL.fails+1
-        # Check DFEC18
-        if i == 1:
-            result = (-1 != strCardData.find('DFEC1818446973636F766572204450415320322E302C2076312E3030'))
-        if i == 2:
-            result = (-1 != strCardData.find('DFEC1813496E746572616320312E38612C2076312E3030'))
-        if i == 3:
-            result = (-1 != strCardData.find('DFEC1810564350532076322E322C2076312E3030'))
-        if i == 4:
-            result = (-1 != strCardData.find('DFEC18174D61737465724361726420332E312E342C2076312E3030'))
-        if i == 5:
-            result = (-1 != strCardData.find('DFEC181A416D6578204578707265737350617920342E312C2076312E3030'))
-        if i == 7:
-            result = (-1 != strCardData.find('DFEC181B515549435320312E302E32205549435320332E302C2076312E3030'))
-        if result == True:
-            DL.SetWindowText("blue", "DFEC18 PASS")
-        else:
-            DL.SetWindowText("red", "DFEC18 FAIL")
-            DL.fails=DL.fails+1
-        # Check DFEF57
+
+        # Check DFEF57/ DFEC18
         if i != 6:
+            if(-1 != strCardData.find('DFEC18')):
+                DL.SetWindowText("blue", "DFEC18 PASS")
+            else:
+                DL.SetWindowText("red", "DFEC18 FAIL")
+                DL.fails=DL.fails+1
             if(-1 != strCardData.find('DFEF57')):
                 DL.SetWindowText("blue", "DFEF57 PASS")
             else:

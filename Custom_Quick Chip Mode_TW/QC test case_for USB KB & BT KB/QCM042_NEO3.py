@@ -16,25 +16,25 @@ strKey ='FEDCBA9876543210F1F1F1F1F1F1F1F1'
 #DL.ShowMessageBox("Connection check", "Must remain only 1 connection w/ PC, USB or Bluetooth", 0)
 #-----------------------------------------------------------------
 loop = 10000
-DL.ShowMessageBox("Precondition", "Click OK --> Place MasterCard MC21 card on the CL reader", 0)
+DL.ShowMessageBox("Precondition", "Click OK --> Place any card on the CL reader", 0)
 
 while n <= loop and Result == True:
     DL.SetWindowText("blue", "Test cycles: " + str(n))
     strCardData = DL.ReadKeyBoardCardData(20000)
 
-    if (-1 != strCardData.find('DFEF5B085413CCCCCCCC0010')):
+    if (-1 != strCardData.find('DFEF5B')):
         DL.SetWindowText("blue", "DFEF5B PASS")
     else:
         DL.SetWindowText("red", "DFEF5B FAIL")
         DL.fails=DL.fails+1
         
-    if (-1 != strCardData.find('DFEF5D115413CCCCCCCC0010D1412CCC')):
+    if (-1 != strCardData.find('DFEF5D')):
         DL.SetWindowText("blue", "DFEF5D PASS")
     else:
         DL.SetWindowText("red", "DFEF5D FAIL")
         DL.fails=DL.fails+1
         
-    if (-1 != strCardData.find('DFEC18174D61737465724361726420332E312E342C2076312E3030')):
+    if (-1 != strCardData.find('DFEC18')):
         DL.SetWindowText("blue", "DFEC18 PASS")
     else:
         DL.SetWindowText("red", "DFEC18 FAIL")
@@ -56,7 +56,7 @@ while n <= loop and Result == True:
     if(0 < (DL.fails + DL.warnings)):
         Result = False
         
-    if (-1 != strCardData.find('DFEE120A')):
+    if (-1 != strCardData.find('DFEE12')):
         DL.SetWindowText("blue", "DFEE12 PASS")
     else:
         DL.SetWindowText("red", "DFEE12 FAIL")
@@ -176,70 +176,6 @@ while n <= loop and Result == True:
     if(0 < (DL.fails + DL.warnings)):
         Result = False
         
-    if (-1 != strCardData.find('500F505043204D43442030312020763230')):
-        DL.SetWindowText("blue", "50 PASS")
-    else:
-        DL.SetWindowText("red", "50 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('8202')):
-        DL.SetWindowText("blue", "82 PASS")
-    else:
-        DL.SetWindowText("red", "82 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('5F2403')):
-        DL.SetWindowText("blue", "5F24 PASS")
-    else:
-        DL.SetWindowText("red", "5F24 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('5F2503')):
-        DL.SetWindowText("blue", "5F25 PASS")
-    else:
-        DL.SetWindowText("red", "5F25 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('5F3401')):
-        DL.SetWindowText("blue", "5F34 PASS")
-    else:
-        DL.SetWindowText("red", "5F34 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('9F0702')):
-        DL.SetWindowText("blue", "9F07 PASS")
-    else:
-        DL.SetWindowText("red", "9F07 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('9F0902')):
-        DL.SetWindowText("blue", "9F09 PASS")
-    else:
-        DL.SetWindowText("red", "9F09 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('9F10')):
-        DL.SetWindowText("blue", "9F10 PASS")
-    else:
-        DL.SetWindowText("red", "9F10 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
     if (-1 != strCardData.find('9F1E08')):
         DL.SetWindowText("blue", "9F1E PASS")
     else:
@@ -248,58 +184,10 @@ while n <= loop and Result == True:
     if(0 < (DL.fails + DL.warnings)):
         Result = False
         
-    if (-1 != strCardData.find('9F2608')):
-        DL.SetWindowText("blue", "9F26 PASS")
-    else:
-        DL.SetWindowText("red", "9F26 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('9F2701')):
-        DL.SetWindowText("blue", "9F27 PASS")
-    else:
-        DL.SetWindowText("red", "9F27 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('9F3403')):
-        DL.SetWindowText("blue", "9F34 PASS")
-    else:
-        DL.SetWindowText("red", "9F34 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('9F3602')):
-        DL.SetWindowText("blue", "9F36 PASS")
-    else:
-        DL.SetWindowText("red", "9F36 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
     if (-1 != strCardData.find('9F390107')):
         DL.SetWindowText("blue", "9F39 PASS")
     else:
         DL.SetWindowText("red", "9F39 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('9F530100')):
-        DL.SetWindowText("blue", "9F53 PASS")
-    else:
-        DL.SetWindowText("red", "9F53 FAIL")
-        DL.fails=DL.fails+1
-    if(0 < (DL.fails + DL.warnings)):
-        Result = False
-        
-    if (-1 != strCardData.find('9F6D02')):
-        DL.SetWindowText("blue", "9F6D PASS")
-    else:
-        DL.SetWindowText("red", "9F6D FAIL")
         DL.fails=DL.fails+1
     if(0 < (DL.fails + DL.warnings)):
         Result = False

@@ -818,3 +818,31 @@ COMMENT Glitch Tamper enabled
 CHECKSUM 
 0
 
+RECEIVE
+10
+ID 18 check
+18 04 00 00 00 00
+-1
+1
+COMMENT 
+0
+1
+0
+0
+CHECKSUM 
+0
+
+RECEIVE
+11
+ID 1A check
+1A 04 ?? ?? C0 ??
+-1
+1
+COMMENT 
+0
+1
+0
+0
+CHECKSUM 
+0
+

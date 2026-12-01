@@ -132,6 +132,8 @@ if (Result):
                 DL.SetWindowText("Red", "Tag DFEE26: FAIL")		
         else:
             DL.fails=DL.fails+1
+else:
+    DL.fails=DL.fails+1
 
 if readertype == 1:
 	RetOfStep = DL.SendCommand('0105 default (VP3350)')

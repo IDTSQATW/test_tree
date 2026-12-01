@@ -47,15 +47,30 @@ if (Result):
             DL.fails=DL.fails+1
         if i == 1:#MSR----------------------------
             target_patterns1 = [
+                'DF EF 61 02 50 24',
+                ]
+            if any(pattern not in strCardData for pattern in target_patterns1):
+                DL.SetWindowText("red", "Tag DFEF61 (1) FAIL")
+                DL.fails = DL.fails + 1
+                
+            strCardData = DL.GetResponse()
+            DL.SetWindowText("blue", strCardData)
+            target_patterns = [
+                'DF EF 61 02 F2 20',
+                ]
+            if any(pattern not in strCardData for pattern in target_patterns1):
+                DL.SetWindowText("red", "Tag DFEF61 (2)  FAIL")
+                DL.fails = DL.fails + 1
+                
+            strCardData = DL.GetResponse()
+            DL.SetWindowText("blue", strCardData)
+            target_patterns = [
                 'DF EE 25 02 30 12',
                 'DF EF 57',
-                'DF EF 61 02 50 24',
-                'DF EF 61 02 F2 20',]
-            if all(pattern in strCardData for pattern in target_patterns1):
-                DL.SetWindowText("GREEN", "MSR PASS")
-            else:
+                ]
+            if any(pattern not in strCardData for pattern in target_patterns1):
                 DL.SetWindowText("red", "MSR FAIL")
-                DL.fails=DL.fails+1
+                DL.fails = DL.fails + 1
         
         if i == 2:#CL----------------------------
             target_patterns1 = [

@@ -53,7 +53,7 @@ if readertype == 1:
     if (Result):
         for i in range(1, 7):     #6 card brand transaction, those cards did not meet New_Truncate table.
             if (Result):
-                time.sleep(0.3)
+                time.sleep(0.6)
                 if i == 1: 
                     RetOfStep = DL.SendCommand('Activate Transaction-D15')
                 if i == 2: 

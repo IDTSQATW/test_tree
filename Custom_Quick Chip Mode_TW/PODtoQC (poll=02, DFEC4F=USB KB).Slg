@@ -1,9 +1,9 @@
 
-13:45:20: If Issue ?
+15:32:48: If Issue ?
 Pass Test
 [Issue Count: 0]
 
-13:45:20: >>[Do Scripts]>>
+15:32:48: >>[Do Scripts]>>
 
 Objective: set reader to Quick Chip mode = 02 (USB/ HID to USB/ KBD), reader MUST have 5C terminal data. 02 = CT, CL and MSR would be active.
 --------------------
@@ -42,16 +42,4 @@ ASCII: Otech2
 >>> Check USB connection type
 MESSAGECK: 1) Check USB connection type = KBD; 2) Disconnect/ reconnect w/ PC, check again; 3) Reset reader/ reconnect w/ PC, check again
 User Judgment Pass
-
-
-16:26:59: [Load Script File]
-Path_File:C:\test_tree\Custom_Quick Chip Mode_TW\PODtoQC (poll=02, DFEC4F=USB KB).txt
-Items: 24
-Load Case Succeed!
-
-
-16:46:37: [Load Script File]
-Path_File:C:\test_tree\Custom_Quick Chip Mode_TW\PODtoQC (poll=02, DFEC4F=USB KB).txt
-Items: 24
-Load Case Succeed!
 

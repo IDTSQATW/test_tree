@@ -166,7 +166,7 @@ if (Result):
             '03',
             'DF EC 11 20',
             'DF EF 4C 06 4C 26 68 00 00 00',
-            'DFEF4D',]
+            'DF EF 4D',]
         if all(pattern in strCardData for pattern in target_patterns):
             DL.SetWindowText("GREEN", "Format PASS")
         else:

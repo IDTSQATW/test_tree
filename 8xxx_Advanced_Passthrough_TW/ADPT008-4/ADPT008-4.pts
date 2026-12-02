@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-733
+61421
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -179,7 +179,7 @@ If result <> 0 Then
 End If
 	
 If result <> 0 Then
-   dl.pause 500
+   dl.pause 200
    DL.ResetReceiveCounter
    dl.addcomment vbcrlf
    DL.AddComment "--- 2c-03  AID (virtual card)"
@@ -190,7 +190,7 @@ End If
 If result <> 0 Then
    DL.ResetReceiveCounter
    dl.addcomment vbcrlf
-   DL.AddComment "--- 2C-FB (5 sec timeout)"
+   DL.AddComment "--- 2C-FB (5 sec timeout)    *Do NOT remove the mobile phone..."
    DL.SendSequence "2C-FB (5 sec timeout)"
    result = DL.WaitForSequence("2c fb 08", 1, 6000)
 end if
@@ -262,7 +262,7 @@ If result <> 0 Then
 End If
 
 If result <> 0 Then
-   dl.pause 500
+   dl.pause 200
    DL.ResetReceiveCounter
    dl.addcomment vbcrlf
    DL.AddComment "--- 2c-03  AID (virtual card)"
@@ -273,7 +273,7 @@ End If
 If result <> 0 Then
    DL.ResetReceiveCounter
    dl.addcomment vbcrlf
-   DL.AddComment "--- 2C-FB (5 sec timeout)"
+   DL.AddComment "--- 2C-FB (5 sec timeout)    *Do NOT remove the mobile phone..."
    DL.SendSequence "2C-FB (5 sec timeout)"
    result = DL.WaitForSequence("2c fb 08", 1, 6000)
 end if
@@ -327,7 +327,7 @@ If result = 0 Then
    dl.addcomment vbcrlf
    DL.AddComment "--- PassThrough Stop"
    DL.SendSequence "PT off"
-   dl.pause 1000
+   dl.pause 200
 End If
 '------------------------------------------------------------
 DL.AddComment vbCrLf

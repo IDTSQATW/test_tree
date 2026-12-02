@@ -172,7 +172,7 @@ End If
 
 '------------------------------------------------------------
 DL.SendSequence "", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38","H"
-DL.Pause 1000
+DL.Pause 200
 
 DL.AddComment vbCrLf
 DL.AddComment "---------- END OF TEST ----------" & vbCrLf
@@ -184,8 +184,6 @@ End If '""
 '------------------------------------------------------------
 'Result verdict (!!!!! DO NOT EDIT !!!!!)
 '------------------------------------------------------------
-DL.pause 1000
-
 If 0 Then
 If result = 0 then
   DL.AddComment Chr(13) & "Result = FAILED"

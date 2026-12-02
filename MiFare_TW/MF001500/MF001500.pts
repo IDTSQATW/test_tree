@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-10362
+16753
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -177,7 +177,6 @@ result = DL.WaitForSequence("Poll for Token (OK)", 1, 10000)
 PrintMyResult(result)
 End Sub
 '------------------------------------------------------------
-DL.Pause 1500
 DL.AddComment vbCrLf
 PrintMyResult(result)
 
@@ -189,7 +188,6 @@ End If '""
 '------------------------------------------------------------
 'Result verdict (!!!!! DO NOT EDIT !!!!!)
 '------------------------------------------------------------
-DL.pause 1000
 
 If 09 Then
 If result = 0 then

@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-43275
+21956
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -175,8 +175,7 @@ If result <> 0 Then
    DL.ResetReceiveCounter
    DL.AddComment "--- Polling Felica Card"
    DL.SendSequence "Polling Felica Card"
-   'result = DL.WaitForSequence("2c 00", 1, 45)
-   result = DL.WaitForSequence("2c 00", 1, 1000)
+   result = DL.WaitForSequence("2c 00", 1, 45)   'the RX time was followed VP3350
    if result = 0 then DL.AddComment "=> FAIL! check RX or RX respond time..."   
 End If
 
@@ -185,10 +184,9 @@ If result <> 0 Then
    dl.addcomment vbcrlf
    DL.ResetReceiveCounter
    DL.AddComment "--- Normal Write S_PAD1 -- 00"
-     if cardowner = 1 then DL.SendSequence "Normal Write S_PAD1 -- 00"
-     if cardowner = 2 then DL.SendSequence "Normal Write S_PAD1 -- 00_kate"
-   'result = DL.WaitForSequence("2c 00", 1, 25)
-   result = DL.WaitForSequence("2c 00", 1, 1000)
+   if cardowner = 1 then DL.SendSequence "Normal Write S_PAD1 -- 00"
+   if cardowner = 2 then DL.SendSequence "Normal Write S_PAD1 -- 00_kate"
+   result = DL.WaitForSequence("2c 00", 1, 25)   'the RX time was followed VP3350
    if result = 0 then DL.AddComment "=> FAIL! check RX or RX respond time..."   
 End If
 
@@ -199,19 +197,16 @@ If result <> 0 Then
    DL.AddComment "--- Normal Read S_PAD1 -- 00"
    if cardowner = 1 then  
       DL.SendSequence "Normal Read S_PAD1 -- 00"
-         result = DL.WaitForSequence("Normal Read S_PAD1 -- 00", 1, 25)
-         'result = DL.WaitForSequence("Normal Read S_PAD1 -- 00", 1, 1000) 'for testing
+      result = DL.WaitForSequence("Normal Read S_PAD1 -- 00", 1, 25)   'the RX time was followed VP3350
    end if
 
    if cardowner = 2 then  
       DL.SendSequence "Normal Read S_PAD1 -- 00_kate"
-         result = DL.WaitForSequence("Normal Read S_PAD1 -- 00_kate", 1, 25)
-         'result = DL.WaitForSequence("Normal Read S_PAD1 -- 00_kate", 1, 1000)  'for testing
+      result = DL.WaitForSequence("Normal Read S_PAD1 -- 00_kate", 1, 25)   'the RX time was followed VP3350
    end if
 
    if result = 0 then DL.AddComment "=> FAIL! check RX or RX respond time..."   
 End If
-
 '------------------------------------------------------------
 DL.ResetReceiveCounter
 dl.addcomment vbcrlf

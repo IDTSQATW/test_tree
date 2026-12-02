@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-43435
+39888
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -241,7 +241,6 @@ End Sub
 
 
 
-DL.Pause 1500
 DL.AddComment vbCrLf
 PrintMyResult(result)
 
@@ -253,7 +252,6 @@ End If '""
 '------------------------------------------------------------
 'Result verdict (!!!!! DO NOT EDIT !!!!!)
 '------------------------------------------------------------
-DL.pause 1000
 
 If 0 Then
 If result = 0 then

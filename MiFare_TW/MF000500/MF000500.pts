@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-48773
+62526
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -209,7 +209,7 @@ End Function
 result = 1
 
 DL.SendSequence "", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38","H"
-DL.Pause 3000
+DL.Pause 200
 
 MyInput = MsgBox("Did you run populate BLOCK script?", VBYesNo, "Test Step")
 

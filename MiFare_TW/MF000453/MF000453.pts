@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-41159
+50121
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -283,7 +283,6 @@ Sub DL_OnSend()
 End Sub
 
 
-DL.Pause 1500
 DL.AddComment vbCrLf
 PrintMyResult(result)
 

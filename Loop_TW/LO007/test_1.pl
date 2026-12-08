@@ -27,7 +27,7 @@ for(;;)						# forever loop
 
 }						# end forever
 
-`start /REALTIME docklight_scripting -r -m LO005.pts`;
+`start /REALTIME docklight_scripting -r -m LO007.pts`;
 
 # Main Code
 

@@ -1,9 +1,9 @@
 
-15:31:36: If Issue ?
+14:56:25: If Issue ?
 Pass Test
 [Issue Count: 0]
 
-15:31:36: >>[Do Scripts]>>
+14:56:25: >>[Do Scripts]>>
 
 Objective: Under Quick Chip mode, set reader to Poll on demand mode (USB/ KBD to USB/ HID)
 --------------------
@@ -16,10 +16,10 @@ MESSAGECK: Wait for the reader bootup ready --> Click OK.
 User Judgment Pass
 
 >>> Bluetooth change back to default.
-Pack L = 17-5669564F74656368320063020000C88900
+Pack L = 17-5669564F746563683200772B0000018800
 CMD: 56 69 56 4F 74 65 63 68 32 00 77 81 00 00 7B D5 
-OUT: 56 69 56 4F 74 65 63 68 32 00 63 02 00 00 C8 89 
-ASCII: Otech2 c  
+OUT: 56 69 56 4F 74 65 63 68 32 00 77 2B 00 00 01 88 
+ASCII: Otech2 w+ 
 --------------------
 >>> Check USB connection type
 MESSAGECK: 1) Check USB connection type = HID; 2) Disconnect/ reconnect w/ PC, check again; 3) Reset reader/ reconnect w/ PC, check again

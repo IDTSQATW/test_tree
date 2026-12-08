@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-55646
+27696
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -142,33 +142,32 @@ MsgBox "You MAY NOW REMOVE THE CARD.", VBOKOnly, "Test Step"
 '#------------------------
 
 Sub InitializeCard()
-PT_Setup
+	PT_Setup
 
-dl.addcomment vbcrlf & "Start Initialize Card..." & vbcrlf
+	dl.addcomment vbcrlf & "Start Initialize Card..." & vbcrlf
 
-'# Authenticate card with FF FF FF FF FF FF
-dl.addcomment vbcrlf & "You are about to authenticate Block 54 with valid Key A." & vbcrlf
-DL.SendSequence "Authenticate Block 54 - CORRECT2"
-result = DL.WaitForSequence("PT Command (OK)", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "PT Command (OK)"
+	'# Authenticate card with FF FF FF FF FF FF
+	dl.addcomment vbcrlf & "You are about to authenticate Block 54 with valid Key A." & vbcrlf
+	DL.SendSequence "Authenticate Block 54 - CORRECT2"
+	result = DL.WaitForSequence("PT Command (OK)", 1, 5000)
+	PrintMyResult(result)
+	DL.ResetReceiveCounter "PT Command (OK)"
 
-'# Write Key A, Block 55 - 11 22 33 44 55 66
-dl.addcomment vbcrlf & "Writing Key A = 11 22 33 44 55 66 to card." & vbcrlf
-DL.SendSequence "Write Key A, Block 55 - 11 22 33 44 55 66"
-result = DL.WaitForSequence("PT Command (OK)", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "PT Command (OK)"
+	'# Write Key A, Block 55 - 11 22 33 44 55 66
+	dl.addcomment vbcrlf & "Writing Key A = 11 22 33 44 55 66 to card." & vbcrlf
+	DL.SendSequence "Write Key A, Block 55 - 11 22 33 44 55 66"
+	result = DL.WaitForSequence("PT Command (OK)", 1, 5000)
+	PrintMyResult(result)
+	DL.ResetReceiveCounter "PT Command (OK)"
 
-'# Authenticate card with FF FF FF FF FF FF
-dl.addcomment vbcrlf & "You are about to authenticate Block 49 with valid Key A." & vbcrlf
-DL.SendSequence "Authenticate Block 49 - CORRECT2"
-result = DL.WaitForSequence("PT Command (OK)", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "PT Command (OK)"
+	'# Authenticate card with FF FF FF FF FF FF
+	dl.addcomment vbcrlf & "You are about to authenticate Block 49 with valid Key A." & vbcrlf
+	DL.SendSequence "Authenticate Block 49 - CORRECT2"
+	result = DL.WaitForSequence("PT Command (OK)", 1, 5000)
+	PrintMyResult(result)
+	DL.ResetReceiveCounter "PT Command (OK)"
 
-dl.addcomment vbcrlf & "Initialize Card - COMPLETE" & vbcrlf
-
+	dl.addcomment vbcrlf & "Initialize Card - COMPLETE" & vbcrlf
 End Sub
 '#--------------------------
 
@@ -188,55 +187,42 @@ Sub PT_Setup()
 End Sub
 
 Sub TheTest()
-'PT_Setup
+	DL.ResetReceiveCounter
+	DL.SendSequence "Read Block 49"
+	result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
+	PrintMyResult(result)
 
-DL.SendSequence "Read Block 49"
-result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "Block Read (OK)"
+	DL.ResetReceiveCounter
+	DL.SendSequence "Read Block 50"
+	result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
+	PrintMyResult(result)
 
-DL.SendSequence "Read Block 50"
-result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "Block Read (OK)"
+	DL.ResetReceiveCounter
+	DL.SendSequence "Read Block 51"
+	result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
+	PrintMyResult(result)
 
-DL.SendSequence "Read Block 51"
-result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "Block Read (OK)"
+	DL.ResetReceiveCounter
+	DL.SendSequence "Read Block 54"
+	result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
+	PrintMyResult(result)
 
-'DL.SendSequence "Read Block 56"
-'result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
-'PrintMyResult(result)
-'DL.ResetReceiveCounter "Block Read (OK)"
+	DL.ResetReceiveCounter
+	DL.SendSequence "Read Block 55"
+	result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
+	PrintMyResult(result)
 
-'DL.SendSequence "Read Block 57"
-'result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
-'PrintMyResult(result)
-'DL.ResetReceiveCounter "Block Read (OK)"
+	DL.ResetReceiveCounter
+	DL.SendSequence "Read Block 49"
+	result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
+	PrintMyResult(result)
 
-DL.SendSequence "Read Block 54"
-result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "MiFare ERROR"
+	DL.ResetReceiveCounter
+	DL.SendSequence "Read Block 57"
+	result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
+	PrintMyResult(result)
 
-DL.SendSequence "Read Block 55"
-result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "MiFare ERROR"
-
-DL.SendSequence "Read Block 49"
-result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "MiFare ERROR"
-
-DL.SendSequence "Read Block 57"
-result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "MiFare ERROR"
-
-dl.addcomment vbcrlf & "TEST COMPLETE" & vbcrlf
-
+	dl.addcomment vbcrlf & "TEST COMPLETE" & vbcrlf
 End Sub
 
 '#---------------------------
@@ -244,26 +230,25 @@ End Sub
 '#---------------------------
 
 Sub SetCardToDefault()
-PT_Setup
+	PT_Setup
 
-dl.addcomment vbcrlf & "Start Set Card To Default..." & vbcrlf
+	dl.addcomment vbcrlf & "Start Set Card To Default..." & vbcrlf
 
-'# Authenticate card with 11 22 33 44 55 66
-dl.addcomment vbcrlf & "You are about to authenticate Block 54 with valid Key A." & vbcrlf
-DL.SendSequence "Authenticate Block 54 - CORRECT1"
-result = DL.WaitForSequence("PT Command (OK)", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "PT Command (OK)"
+	'# Authenticate card with 11 22 33 44 55 66
+	dl.addcomment vbcrlf & "You are about to authenticate Block 54 with valid Key A." & vbcrlf
+	DL.SendSequence "Authenticate Block 54 - CORRECT1"
+	result = DL.WaitForSequence("PT Command (OK)", 1, 5000)
+	PrintMyResult(result)
+	DL.ResetReceiveCounter "PT Command (OK)"
 
-'# Write Key A, Block 55 - FF FF FF FF FF FF
-dl.addcomment vbcrlf & "Writing Key A = FF FF FF FF FF FF to card." & vbcrlf
-DL.SendSequence "Write Key A, Block 55 - FF FF FF FF FF FF"
-result = DL.WaitForSequence("PT Command (OK)", 1, 5000)
-PrintMyResult(result)
-DL.ResetReceiveCounter "PT Command (OK)"
+	'# Write Key A, Block 55 - FF FF FF FF FF FF
+	dl.addcomment vbcrlf & "Writing Key A = FF FF FF FF FF FF to card." & vbcrlf
+	DL.SendSequence "Write Key A, Block 55 - FF FF FF FF FF FF"
+	result = DL.WaitForSequence("PT Command (OK)", 1, 5000)
+	PrintMyResult(result)
+	DL.ResetReceiveCounter "PT Command (OK)"
 
-dl.addcomment vbcrlf & "Set Card To Default - COMPLETE" & vbcrlf
-
+	dl.addcomment vbcrlf & "Set Card To Default - COMPLETE" & vbcrlf
 End Sub
 
 '#---------------------------

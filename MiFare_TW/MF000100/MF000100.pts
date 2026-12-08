@@ -221,16 +221,26 @@ If result <> 0 Then
  result = DL.WaitForSequence("Antenna Enable (OK)", 1, 3000)
 End If
 
+POLL_LIMIT_MS = 125            'card must be read within this time
 If result <> 0 Then
- MsgBox "Press OK, then tap your card and leave it on landing zone.", VBOKOnly, "Test step"
+ MsgBox "Place your card on landing zone and leave it there, then press OK.", VBOKOnly, "Test step"
  DL.ResetReceiveCounter
  DL.AddComment vbCrLf & "Poll for Token (10 sec)" & vbCrLf
+ t0 = Timer
  DL.SendSequence "Poll for Token (10 sec)"
- result = DL.WaitForSequence("Poll for Token (OK)", 1, 125)
-if result = 0 then 
-   DL.AddComment "=> FAIL! check RX or RX respond time..."
-   Fail = Fail +1
-end if
+ result = DL.WaitForSequence("Poll for Token (OK)", 1, 10500)
+ t1 = Timer
+ If t1 < t0 Then t1 = t1 + 86400        'passed midnight
+ pollMs = CLng((t1 - t0) * 1000)
+ if result = 0 then 
+    DL.AddComment "=> FAIL! No card response within 10 sec"
+    Fail = Fail +1
+ elseif pollMs > POLL_LIMIT_MS then
+    DL.AddComment "=> FAIL! Card read time = " & pollMs & " ms (limit " & POLL_LIMIT_MS & " ms)"
+    Fail = Fail +1
+ else
+    DL.AddComment "=> Card read time = " & pollMs & " ms (limit " & POLL_LIMIT_MS & " ms) OK"
+ end if
 End If
 
 The_Test

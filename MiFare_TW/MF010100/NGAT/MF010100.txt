@@ -1,0 +1,198 @@
+TID:PT Start
+CMD:2C 01 01
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Antenna Enable
+CMD:28 01 01
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Poll for Token (10 sec)
+CMD:2C 02 0A 00
+EXR:
+TIMEOUT:11000
+PROTOCOL:IDG
+
+TID:Authenticate with INVALID default Key A - Block 4
+CMD:2C 06 04 01 11 22 33 44 55 66
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Authenticate with INVALID default Key A - Block 32
+CMD:2C 06 20 01 11 22 33 44 55 66
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Authenticate with VALID default Key A - Block 13
+CMD:2C 06 0D 01 FF FF FF FF FF FF
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Authenticate with VALID default Key A - Block 4
+CMD:2C 06 04 01 FF FF FF FF FF FF
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Mifare Auth - Sector 1
+CMD:2C 06 04 01 FF FF FF FF FF FF
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+
+TID:Mifare Auth - Sector 8
+CMD:2C 06 20 01 FF FF FF FF FF FF
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+
+TID:Mifare Auth - Sector 12
+CMD:2C 06 30 01 FF FF FF FF FF FF
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+
+TID:MiFare Write 1 Block - Start at Block 5 (P2)
+CMD:2C 08 31 05 55 55 55 55 55 55 55 55 55 55 55 55 55 55 55 55
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Write 1 Block - Start at Block 5
+CMD:2C 08 31 05 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88 88
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read 1 Block - Start at Block 5
+CMD:2C 07 31 05
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read 1 Block - Start at Block 32
+CMD:2C 07 31 20
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read 1 Block - Start at Block 49
+CMD:2C 07 31 30
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read 3 Block - Start at Block 0
+CMD:2C 07 73 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read 5 Block - Start at Block 0
+CMD:2C 07 75 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read 15 Block - Start at Block 0
+CMD:2C 07 7F 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 15 Block - Start at Block 19
+CMD:2C 07 7F 13
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 15 Block - Start at Block 39
+CMD:2C 07 7F 27
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 2 Block - Start at Block 59
+CMD:2C 07 72 3B
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 3 Block - Start at Block 59
+CMD:2C 07 73 3B
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 1 Block - Start at Block 59 (Neg)
+CMD:2C 07 71 3B
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 4 Block - Start at Block 59 (Neg)
+CMD:2C 07 74 3B
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 5 Block - Start at Block 59 (Neg)
+CMD:2C 07 75 3B
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 3 Block - Start at Block 60
+CMD:2C 07 73 3C
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 4 Block - Start at Block 60 (Neg)
+CMD:2C 07 74 3C
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 2 Block - Start at Block 61
+CMD:2C 07 72 3D
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 3 Block - Start at Block 61 (Neg)
+CMD:2C 07 73 3D
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 1 Block - Start at Block 62
+CMD:2C 07 71 3E
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 2 Block - Start at Block 62 (Neg)
+CMD:2C 07 72 3E
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:MiFare Read next 1 Block - Start at Block 63 (OK)
+CMD:2C 07 71 3F
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Read Block #59
+CMD:2C 07 71 3B
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+

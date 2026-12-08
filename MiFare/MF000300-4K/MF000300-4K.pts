@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-42205
+54413
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -227,7 +227,7 @@ End Function
 result = 1
 
 DL.SendSequence "", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38","H"
-DL.Pause 3000
+DL.Pause 200
 
 If result <> 0 Then
  DL.ResetReceiveCounter
@@ -262,7 +262,7 @@ Else
 End If
 
 DL.SendSequence "", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38","H"
-DL.Pause 1000
+DL.Pause 200
 
 
 DL.AddComment "---------- END OF TEST ----------" & vbCrLf

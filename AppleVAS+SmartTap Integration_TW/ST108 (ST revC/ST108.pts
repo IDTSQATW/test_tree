@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-54076
+18605
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -144,6 +144,14 @@ End Function
 'TEST BEGINS
 '------------------------------------------------------------
 platformcheck = msgbox ("Is encryption ON status?", vbyesno)
+
+usatcheck = msgbox ("This is USAT project?", vbyesno)
+if usatcheck = 6 then
+   dl.resetreceivecounter
+   DL.AddComment "--- C7-38, DFEF04 = 10"
+   DL.SendSequence "C7-38, DFEF04 = 10"
+   dl.pause 200
+end if
 
 If result <> 0 Then
    dl.resetreceivecounter

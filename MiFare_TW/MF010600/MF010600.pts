@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-41806
+40962
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -185,8 +185,6 @@ Sub PT_Setup()
 End Sub
 
 Sub TheTest()
-'PT_Setup
-
 DL.SendSequence "Read Block 49"
 result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
 PrintMyResult(result)
@@ -223,12 +221,12 @@ PrintMyResult(result)
 DL.ResetReceiveCounter "MiFare ERROR"
 
 DL.SendSequence "Read Block 49"
-result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
+result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
 PrintMyResult(result)
 DL.ResetReceiveCounter "MiFare ERROR"
 
 DL.SendSequence "Read Block 57"
-result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
+result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
 PrintMyResult(result)
 DL.ResetReceiveCounter "MiFare ERROR"
 
@@ -242,12 +240,12 @@ PrintMyResult(result)
 DL.ResetReceiveCounter "MiFare ERROR"
 
 DL.SendSequence "Read Block 54"
-result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
+result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
 PrintMyResult(result)
 DL.ResetReceiveCounter "MiFare ERROR"
 
 DL.SendSequence "Read Block 55"
-result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
+result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
 PrintMyResult(result)
 DL.ResetReceiveCounter "MiFare ERROR"
 

@@ -1,0 +1,799 @@
+import sys
+import time
+RetOfStep = True
+Result= True
+
+Key='0123456789abcdeffedcba9876543210'
+MacKey='0123456789abcdeffedcba9876543210'
+PAN=''
+strKey = '0123456789ABCDEFFEDCBA9876543210'
+
+MIN_TIMEOUT = 1000
+# Docklight send sequences:  name -> (TID in EDCT05-3.txt, command body, original frame)
+SEQ = {
+    "Erase All Keys": ("Erase All Keys", "83 00", "56 69 56 4F 74 65 63 68 32 00 83 00 00 00 03 22"),
+    "Load Plaintext KPK Component (the 1st)": ("Load Plaintext KPK Component (the 1st)", "80 00 30 39 36 46 31 35 35 37 37 45 39 41 44 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 30 30 38 30 45 30 39 46 43 39 35 35 45 36 33 43 32 45 43 43 30 42 34 39 44 42 46 35 31 37 36 36 42 32 41 39 34 34 33 37 32 37 35 39 30 32 33 30 32 32 30 32 32 33 34 39 38 37 31 32 30 32 33 34 30 30 30 30 30 30 30 30", "56 69 56 4F 74 65 63 68 32 00 80 00 00 65 30 39 36 46 31 35 35 37 37 45 39 41 44 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 30 30 38 30 45 30 39 46 43 39 35 35 45 36 33 43 32 45 43 43 30 42 34 39 44 42 46 35 31 37 36 36 42 32 41 39 34 34 33 37 32 37 35 39 30 32 33 30 32 32 30 32 32 33 34 39 38 37 31 32 30 32 33 34 30 30 30 30 30 30 30 30 9C 1B"),
+    "Load Plaintext KPK Component (the last)": ("Load Plaintext KPK Component (the last)", "80 00 31 32 45 43 36 30 30 37 37 45 39 41 44 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 30 30 38 30 31 44 31 45 36 30 44 36 45 32 46 38 44 31 44 36 32 34 42 44 34 34 36 42 43 39 33 31 34 33 33 41 30 33 33 36 33 31 30 34 35 36 37 38 32 37 37 30 32 33 41 39 39 37 31 32 36 32 33 34 30 30 30 30 30 30 30 30", "56 69 56 4F 74 65 63 68 32 00 80 00 00 65 31 32 45 43 36 30 30 37 37 45 39 41 44 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 30 30 38 30 31 44 31 45 36 30 44 36 45 32 46 38 44 31 44 36 32 34 42 44 34 34 36 42 43 39 33 31 34 33 33 41 30 33 33 36 33 31 30 34 35 36 37 38 32 37 37 30 32 33 41 39 39 37 31 32 36 32 33 34 30 30 30 30 30 30 30 30 30 E6"),
+    "Load KPK": ("Load KPK", "80 01 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 46 41 42 44 39 44 34 32 37 34 31 30 42 36 46 41 35 45 44 33 42 37 36 41 44 37 46 41 45 38 45 33 31 36 30 32 31 33 42 46 44 38 31 31 38 32 32 33 38 31 38 41 45 43 46 30 43 44 41 44 42 31 39 41 42 45 39 37 41 41 32 43", "56 69 56 4F 74 65 63 68 32 00 80 01 00 58 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 46 41 42 44 39 44 34 32 37 34 31 30 42 36 46 41 35 45 44 33 42 37 36 41 44 37 46 41 45 38 45 33 31 36 30 32 31 33 42 46 44 38 31 31 38 32 32 33 38 31 38 41 45 43 46 30 43 44 41 44 42 31 39 41 42 45 39 37 41 41 32 43 B8 FE"),
+    "Load DUKPT key (key index 5)": ("Load DUKPT key (key index 5)", "81 00 05 41 30 31 31 32 44 30 54 45 30 30 4E 30 31 30 30 4B 53 31 38 36 32 39 39 34 39 30 31 32 43 30 30 30 34 36 30 30 30 30 31 37 39 46 43 30 31 36 44 31 34 46 34 35 42 39 41 33 37 46 37 32 42 44 35 41 35 37 37 41 43 35 33 34 37 36 42 31 35 35 34 32 45 39 42 39 30 46 35 36 32 46 36 37 36 35 30 45 46 35 33 43 34 44 39 45 42 41 36 39 35 39 46", "56 69 56 4F 74 65 63 68 32 00 81 00 00 71 05 41 30 31 31 32 44 30 54 45 30 30 4E 30 31 30 30 4B 53 31 38 36 32 39 39 34 39 30 31 32 43 30 30 30 34 36 30 30 30 30 31 37 39 46 43 30 31 36 44 31 34 46 34 35 42 39 41 33 37 46 37 32 42 44 35 41 35 37 37 41 43 35 33 34 37 36 42 31 35 35 34 32 45 39 42 39 30 46 35 36 32 46 36 37 36 35 30 45 46 35 33 43 34 44 39 45 42 41 36 39 35 39 46 76 88"),
+    "Poll On Demand": ("Poll On Demand", "01 01 01", "56 69 56 4F 74 65 63 68 32 00 01 01 00 01 01 D7 34"),
+    "burst mode off": ("burst mode off", "04 00 FF F7 01 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 04 FF F7 01 00 B9 2E"),
+    "02-40": ("02-40", "02 40 0A 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20", "56 69 56 4F 74 65 63 68 32 00 02 40 00 15 0A 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20 5E 34"),
+    "0-use TDES to encrypt (C7-32)": ("0-use TDES to encrypt (C7-32)", "C7 32 00", "56 69 56 4F 74 65 63 68 32 00 C7 32 00 01 00 6D FE"),
+    "Get account DUKPT encryption type (C7-33)": ("Get account DUKPT encryption type (C7-33)", "C7 33", "56 69 56 4F 74 65 63 68 32 00 C7 33 00 00 1A 9B"),
+    "Data Encryption Enable (C7-36)": ("Data Encryption Enable (C7-36)", "C7 36 03", "56 69 56 4F 74 65 63 68 32 00 C7 36 00 01 03 97 6C"),
+    "Data Encryption disable  (C7-36)": ("Data Encryption disable (C7-36)", "C7 36 00", "56 69 56 4F 74 65 63 68 32 00 C7 36 00 01 00 A7 0F"),
+    "04-00-----DFEF4B 1": ("04-00-----DFEF4B 1", "04 00 DF EF 4B 03 A0 00 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 07 DF EF 4B 03 A0 00 00 91 F9"),
+    "04-00-----DFEF4B 2": ("04-00-----DFEF4B 2", "04 00 DF EF 4B 03 90 00 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 07 DF EF 4B 03 90 00 00 34 3C"),
+    "04-00-----DFEF4B 3": ("04-00-----DFEF4B 3", "04 00 DF EF 4B 03 88 00 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 07 DF EF 4B 03 88 00 00 F6 D6"),
+    "04-00-----DFEF4B 4": ("04-00-----DFEF4B 4", "04 00 DF EF 4B 03 B0 00 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 07 DF EF 4B 03 B0 00 00 F2 BA"),
+    "04-00-----DFEF4B 5": ("04-00-----DFEF4B 5", "04 00 DF EF 4B 03 A8 00 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 07 DF EF 4B 03 A8 00 00 30 50"),
+    "04-00-----DFEF4B 6": ("04-00-----DFEF4B 6", "04 00 DF EF 4B 03 98 00 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 07 DF EF 4B 03 98 00 00 95 95"),
+    "04-00-----DFEF4B 7": ("04-00-----DFEF4B 7", "04 00 DF EF 4B 03 B8 00 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 07 DF EF 4B 03 B8 00 00 53 13"),
+}
+# Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
+RX = {
+    "erase key ok": "56 69 56 4F 74 65 63 68 32 00 83 00 00 00 22 03",
+    "set dukpt type": "56 69 56 4F 74 65 63 68 32 00 C7 00 00 00 86 6E",
+    "get dukpt type": "56 69 56 4F 74 65 63 68 32 00 C7 00 00 01 00 AC 7F",
+    "enc on": "56 69 56 4F 74 65 63 68 32 00 C7 00 00 00 86 6E",
+    "burst off": "56 69 56 4F 74 65 63 68 32 00 04 00 00 00 AE 16",
+    "load kpk ok": "56 69 56 4F 74 65 63 68 32 00 80 00 00 00 B9 DF",
+    "dukpt ok": "56 69 56 4F 74 65 63 68 32 00 81 00 00 00 CF 6B",
+    "bc off ok": "56 69 56 4F 74 65 63 68 32 00 04 00 00 00 AE 16",
+    "Poll Response": "56 69 56 4F 74 65 63 68 32 00 01 00 00 00 12 53",
+    "02-01 resp": "56 69 56 4F 74 65 63 68 32 00 02 23 ?? ?? D1 FF EE 12 0A 62 99 49 01 2C 00 04 60 00 01 82",
+    "02-01 resp - plaintext": "56 69 56 4F 74 65 63 68 32 00 02 23 01 E1 00 00 00",
+    "Tag FFEE12": "FF EE 12 0A 62 99 49 01 2C 00 04 60 00 01",
+    "Tag 50": "50 10 44 65 62 69 74 20 4D 61 73 74 65 72 43 61 72 64",
+    "Tag 56": "56 29 42 35 31 32 38 35 37 30 31 30 30 30 33 38 31 37 31 5E 20 2F 5E 31 38 30 33 36 32 32 30 30 30 ?? ?? ?? ?? ?? ?? ?? ?? ?? 32",
+    "Tag 82": "82 02 19 80",
+    "Tag 84": "84 07 A0 00 00 00 04 10 10",
+    "Tag 95": "95 05 00 00 00 00 00",
+    "Tag 9A": "9A 03 07 11 21",
+    "Tag 9C": "9C 01 00",
+    "Tag 5F2A": "5F 2A 02 08 40",
+    "Tag 5F2D": "5F 2D 02 65 6E",
+    "Tag 9F02": "9F 02 06 00 00 00 00 10 00",
+    "Tag 9F03": "9F 03 06 00 00 00 00 00 00",
+    "Tag 9F06": "9F 06 07 A0 00 00 00 04 10 10",
+    "Tag 9F09": "9F 09 02 00 02",
+    "Tag 9F11": "9F 11 01 01",
+    "Tag 9F12": "9F 12 10 44 65 62 69 74 20 4D 61 73 74 65 72 43 61 72 64",
+    "Tag 9F1A": "9F 1A 02 08 40",
+    "Tag 9F1E": "9F 1E 08 30 30 30 30 30 30 30 30",
+    "Tag 9F21": "9F 21 03 10 15",
+    "Tag 9F33": "9F 33 03 00 00 E8",
+    "Tag 9F34": "9F 34 03 00 00 00",
+    "Tag 9F35": "9F 35 01",
+    "Tag 9F36": "9F 36 02",
+    "Tag 9F37": "9F 37 04",
+    "Tag 9F39": "9F 39 01 91",
+    "Tag 9F53": "9F 53 01 00",
+    "Tag 9F6B": "9F 6B 13 51 28 57 01 00 03 81 71 D1 80 36 22 00 ?? ?? ?? ?? ?? 2F",
+    "Tag 9F6D": "9F 6D 02 00 01",
+    "Tag 9F6E": "9F 6E 07 08 40 00 00 30 30 00",
+    "Tag DF8129": "DF 81 29 08 30 F0 F0 00 30 F0 FF 00",
+    "Tag FF8106": "FF 81 06",
+    "Tag DF812A": "DF 81 2A 0D 30 30 30 30 30 30 30 30 30 30 30 30 30",
+    "Tag DF812B": "DF 81 2B 07 00 00 00 00 00 00 0F",
+    "Tag DF8115": "DF 81 15 06 00 00 00 00 00 FF",
+    "Tag 9F6E": "9F 6E 07 08 40 00 00 30 30 00",
+    "Tag FF8105": "FF 81 05",
+    "Tag FFEE01": "FF EE 01",
+    "Tag DF30": "DF 30 01 00",
+    "Tag DF31": "DF 31 0D 30 30 30 30 30 30 30 30 30 30 30 30 30",
+    "Tag DF32": "DF 32 0D 30 30 30 30 30 30 30 30 30 30 30 30 30",
+    "Tag DFEE26": "DF EE 26 01 D1",
+    "Tag DF812A - Enc dukpt": "DF 81 2A C1 18 F9 33 57 81 E9 D1 21 06 AD 17 55 32 6C 0B 52 19 14 37 CE F3 19 6C 9E 24",
+    "Tag DF812B - Enc dukpt": "DF 81 2B C1 10 79 5F EF A6 2D 5C 88 9A 41 DF 3C 21 F0 C4 49 06",
+    "Tag 56 - mask": "56 A1 29 2A 35 31 32 38 2A 2A 2A 2A 2A 2A 2A 2A 38 31 37 31 5E 20 2F 5E 31 38 30 33 36 32 32 2A 2A 2A 2A 2A 2A 2A 2A 2A 2A 2A 2A 2A 56 C1",
+    "Tag 56 - Enc dukpt": "56 C1 30 5C 45 F6 54 E8 3C 4E F1 B8 E3 60 57 E5 12 CF BC 29 50 1B F8 DC 76 66 76 C8 F9 6A B5 5A 98 79 56",
+    "Tag 9F6B - mask": "9F 6B A1 13 51 28 CC CC CC CC 81 71 D1 80 36 22 CC CC CC CC CC CC CC 9F 6B C1",
+    "Tag 9F6B - Enc dukpt": "9F 6B C1 18 05 45 45 AB 99 64 F1 1F B1 6E 95 FD 9F 72 69",
+    "Tag DF31 - Enc dukpt": "DF 31 C1 10 05 CD 94 B2 3B 83 85 AD 83 D8 30 52 A0 7E 06 4E",
+    "Tag DF32 - Enc dukpt": "DF 32 C1 10 CD DE E3 7B 19 33 44 9D 23 2A 3D 6F 6C 66 B4 79",
+    "DFEF4C 1": "DF EF 4C 06 00 25 00 00 00 00",
+    "DFEF4D 1": "DF EF 4D 28 AA 13 B7 25 D2 49 06 8B FD 2E E8 2E 4D 53 FE 8B",
+    "DFEF4C 2": "DF EF 4C 06 00 25 00 00 00 00",
+    "DFEF4D 2": "DF EF 4D 28 AA 13 B7 25 D2 49 06 8B FD 2E E8 2E 4D 53 FE 8B",
+    "DFEF4C 3": "DF EF 4C 06 00 25 00 00 00 00",
+    "DFEF4D 3": "DF EF 4D 28 AA 13 B7 25 D2 49 06 8B FD 2E E8 2E 4D 53 FE 8B",
+    "DFEF4C 4": "DF EF 4C 06 00 25 00 00 00 00",
+    "DFEF4D 4": "DF EF 4D 28 AA 13 B7 25 D2 49 06 8B FD 2E E8 2E 4D 53 FE 8B",
+    "DFEF4C 5": "DF EF 4C 06 00 25 00 00 00 00",
+    "DFEF4D 5": "DF EF 4D 28 AA 13 B7 25 D2 49 06 8B FD 2E E8 2E 4D 53 FE 8B",
+    "DFEF4C 6": "DF EF 4C 06 00 25 00 00 00 00",
+    "DFEF4D 6": "DF EF 4D 28 AA 13 B7 25 D2 49 06 8B FD 2E E8 2E 4D 53 FE 8B",
+    "DFEF4C 7": "DF EF 4C 06 00 25 00 00 00 00",
+    "DFEF4D 7": "DF EF 4D 28 AA 13 B7 25 D2 49 06 8B FD 2E E8 2E 4D 53 FE 8B",
+}
+RX_ORDER = ["erase key ok", "set dukpt type", "get dukpt type", "enc on", "burst off", "load kpk ok", "dukpt ok", "bc off ok", "Poll Response", "02-01 resp", "02-01 resp - plaintext", "Tag FFEE12", "Tag 50", "Tag 56", "Tag 82", "Tag 84", "Tag 95", "Tag 9A", "Tag 9C", "Tag 5F2A", "Tag 5F2D", "Tag 9F02", "Tag 9F03", "Tag 9F06", "Tag 9F09", "Tag 9F11", "Tag 9F12", "Tag 9F1A", "Tag 9F1E", "Tag 9F21", "Tag 9F33", "Tag 9F34", "Tag 9F35", "Tag 9F36", "Tag 9F37", "Tag 9F39", "Tag 9F53", "Tag 9F6B", "Tag 9F6D", "Tag 9F6E", "Tag DF8129", "Tag FF8106", "Tag DF812A", "Tag DF812B", "Tag DF8115", "Tag 9F6E", "Tag FF8105", "Tag FFEE01", "Tag DF30", "Tag DF31", "Tag DF32", "Tag DFEE26", "Tag DF812A - Enc dukpt", "Tag DF812B - Enc dukpt", "Tag 56 - mask", "Tag 56 - Enc dukpt", "Tag 9F6B - mask", "Tag 9F6B - Enc dukpt", "Tag DF31 - Enc dukpt", "Tag DF32 - Enc dukpt", "DFEF4C 1", "DFEF4D 1", "DFEF4C 2", "DFEF4D 2", "DFEF4C 3", "DFEF4D 3", "DFEF4C 4", "DFEF4D 4", "DFEF4C 5", "DFEF4D 5", "DFEF4C 6", "DFEF4D 6", "DFEF4C 7", "DFEF4D 7"]
+
+# =====================================================================
+#  Docklight -> NGAT helper functions (auto generated, do not edit)
+# =====================================================================
+class _EmptyT(object):
+    def __str__(self): return ""
+    def __repr__(self): return "Empty"
+    def __nonzero__(self): return False
+    def __bool__(self): return False
+    def __int__(self): return 0
+    def __float__(self): return 0.0
+EMPTY = _EmptyT()
+
+def vb_isempty(x): return x is EMPTY
+
+def vb_num(x):
+    if x is EMPTY or x is None or x == "": return 0
+    if x is True: return -1
+    if x is False: return 0
+    if isinstance(x, (int, long, float)): return x
+    s = str(x).strip()
+    try:
+        if s.lower().startswith("&h"): return int(s[2:], 16)
+        if "." in s: return float(s)
+        return int(s)
+    except Exception:
+        return x
+
+def _isnum(x):
+    if isinstance(x, bool): return True
+    if isinstance(x, (int, long, float)): return True
+    return False
+
+def _cmpv(a, b):
+    if a is EMPTY: a = 0 if _isnum(b) else ""
+    if b is EMPTY: b = 0 if _isnum(a) else ""
+    if _isnum(a) and not _isnum(b):
+        try: b = float(str(b))
+        except Exception: a = str(a)
+    elif _isnum(b) and not _isnum(a):
+        try: a = float(str(a))
+        except Exception: b = str(b)
+    if a is True: a = -1
+    if b is True: b = -1
+    if a is False: a = 0
+    if b is False: b = 0
+    return a, b
+
+def vb_eq(a, b): a, b = _cmpv(a, b); return a == b
+def vb_ne(a, b): a, b = _cmpv(a, b); return a != b
+def vb_lt(a, b): a, b = _cmpv(a, b); return a < b
+def vb_gt(a, b): a, b = _cmpv(a, b); return a > b
+def vb_le(a, b): a, b = _cmpv(a, b); return a <= b
+def vb_ge(a, b): a, b = _cmpv(a, b); return a >= b
+
+def truthy(x):
+    if x is EMPTY or x is None: return False
+    if isinstance(x, basestring):
+        n = vb_num(x)
+        if isinstance(n, basestring): return len(n) > 0
+        return n != 0
+    return bool(x)
+
+def vb_and(a, b):
+    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) and truthy(b)
+    try: return int(vb_num(a)) & int(vb_num(b))
+    except Exception: return truthy(a) and truthy(b)
+
+def vb_or(a, b):
+    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) or truthy(b)
+    try: return int(vb_num(a)) | int(vb_num(b))
+    except Exception: return truthy(a) or truthy(b)
+
+def vb_add(a, b):
+    if isinstance(a, basestring) and isinstance(b, basestring): return a + b
+    return vb_num(a) + vb_num(b)
+
+def vb_sub(a, b): return vb_num(a) - vb_num(b)
+
+def vb_str(x):
+    if x is True: return "True"
+    if x is False: return "False"
+    if isinstance(x, float) and x == int(x): return str(int(x))
+    return str(x)
+
+def cat(*a): return "".join(vb_str(x) for x in a)
+def vb_int(x): return int(vb_num(x))
+def vb_fix(x): return int(vb_num(x))
+def vb_float(x): return float(vb_num(x))
+def vb_asc(x): return ord(str(x)[0])
+def vb_len(x): return len(vb_str(x))
+def vb_left(s, n): return vb_str(s)[:int(vb_num(n))]
+def vb_right(s, n):
+    n = int(vb_num(n)); s = vb_str(s)
+    return s[-n:] if n > 0 else ""
+def vb_mid(s, st, n=None):
+    s = vb_str(s); st = int(vb_num(st)) - 1
+    return s[st:] if n is None else s[st:st + int(vb_num(n))]
+def vb_hex(x): return "%X" % int(vb_num(x))
+def vb_trim(x): return vb_str(x).strip()
+def vb_ltrim(x): return vb_str(x).lstrip()
+def vb_rtrim(x): return vb_str(x).rstrip()
+def vb_ucase(x): return vb_str(x).upper()
+def vb_lcase(x): return vb_str(x).lower()
+def vb_instr(a, b, c=None):
+    if c is None: return vb_str(a).find(vb_str(b)) + 1
+    return vb_str(b).find(vb_str(c), int(vb_num(a)) - 1) + 1
+def vb_replace(s, a, b): return vb_str(s).replace(vb_str(a), vb_str(b))
+def vb_split(s, d=" "): return vb_str(s).split(vb_str(d))
+def vb_join(a, d=" "): return vb_str(d).join(vb_str(x) for x in a)
+def vb_isnumeric(x): return not isinstance(vb_num(x), basestring)
+def vb_rnd(*a):
+    import random
+    return random.random()
+def vb_noop(*a): return None
+def vb_timer():
+    t = time.localtime()
+    return t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec + (time.time() % 1)
+def vb_array(*a): return list(a)
+def vb_ubound(a): return len(a) - 1
+def vb_lbound(a): return 0
+def vb_space(n): return " " * int(vb_num(n))
+def vb_now(): return time.strftime("%Y/%m/%d %H:%M:%S")
+def vb_sqr(x): return vb_num(x) ** 0.5
+def vb_strreverse(x): return vb_str(x)[::-1]
+def vb_dim(*n):
+    if not n: return []
+    if len(n) == 1: return [EMPTY] * (int(vb_num(n[0])) + 1)
+    return [vb_dim(*n[1:]) for i in range(int(vb_num(n[0])) + 1)]
+def vb_quit(*a): raise SystemExit()
+def vb_unsupported(txt):
+    warn("Docklight statement not converted: " + txt)
+    return 0
+
+# ---------------- log / dialogs ----------------
+def log(*a):
+    txt = "".join(vb_str(x) for x in a)
+    for ln in txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if ln.strip():
+            DL.SetWindowText("Black", ln)
+
+def fail(msg):
+    DL.fails = DL.fails + 1
+    DL.SetWindowText("Red", "***** FAIL ***** " + vb_str(msg))
+
+def warn(msg):
+    DL.warnings = DL.warnings + 1
+    DL.SetWindowText("Orange", "Warning: " + vb_str(msg))
+
+def pause(ms=0):
+    time.sleep(vb_num(ms) / 1000.0)
+
+def msgbox(text, flags=0, title=""):
+    flags = int(vb_num(flags)) & 7
+    text = vb_str(text)
+    if flags in (3, 4):
+        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
+    r = DL.ShowMessageBox(vb_str(title), text, 0)
+    ok = (r == 1)
+    if flags == 0: return 1
+    if flags == 1: return 1 if ok else 2
+    if flags in (3, 4): return 6 if ok else 7
+    if flags == 5: return 4 if ok else 2
+    return 1 if ok else 2
+
+def inputbox(prompt, title="", default=""):
+    try:
+        import clr
+        clr.AddReference("Microsoft.VisualBasic")
+        from Microsoft.VisualBasic import Interaction
+        return Interaction.InputBox(vb_str(prompt), vb_str(title), vb_str(default), -1, -1)
+    except Exception as e:
+        warn("InputBox not available (" + str(e) + "), default value used: " + vb_str(default))
+        return default
+
+def StepPrompt(txt):
+    log(txt)
+    msgbox(txt, 0, "Test Step")
+
+def MyDebug(txt):
+    log(txt, " = ", result)
+
+def ReverseResult(x):
+    global result
+    if vb_eq(x, 1): result = 0
+    elif vb_eq(x, 0): result = 1
+
+_step = [0]
+def PrintMyResult(x):
+    _step[0] = _step[0] + 1
+    if (not truthy(x)) or vb_ne(errCnt, 0):
+        fail("Result = FAILED (check point %d)" % _step[0])
+    else:
+        log("Result = PASSED (check point %d)" % _step[0])
+
+def summary():
+    if (0 < (DL.fails + DL.warnings)):
+        DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
+    else:
+        DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
+
+# ---------------- Docklight send / receive emulation ----------------
+_last = {"tid": None, "name": "", "rsp": [], "tx": [], "rxname": "", "rx": [], "ms": None}
+
+try:
+    import clr
+    from System.Diagnostics import Stopwatch as _SW
+    _sw = _SW.StartNew()
+    def _now_ms(): return _sw.Elapsed.TotalMilliseconds
+except Exception:
+    def _now_ms(): return time.time() * 1000.0
+
+def _norm(name):
+    return " ".join(vb_str(name).split()).lower()
+
+def _find_seq(name):
+    name = vb_str(name)
+    if name in SEQ: return name
+    n = _norm(name)
+    for k in SEQ:
+        if _norm(k) == n: return k
+    return None
+
+def _find_rx(name):
+    name = vb_str(name)
+    if name in RX: return name
+    n = _norm(name)
+    for k in RX:
+        if _norm(k) == n: return k
+    return None
+
+def _param_bytes(param, fmt):
+    fmt = vb_str(fmt).upper() if fmt is not None else "A"
+    p = vb_str(param)
+    if fmt == "D":
+        return ["%02X" % (int(x) & 0xFF) for x in p.split()]
+    if fmt == "H":
+        return [x.upper().zfill(2) for x in p.split()]
+    return ["%02X" % ord(c) for c in p]
+
+def _resp_list():
+    out = []
+    for i in range(10):
+        try:
+            r = DL.Get_RXResponse(i)
+        except Exception:
+            break
+        if r is None or vb_str(r).strip() == "":
+            break
+        out.append(" ".join(vb_str(r).upper().split()))
+    return out
+
+def _bytes(r):
+    h = "".join(vb_str(r).split())
+    return [h[i:i + 2] for i in range(0, len(h), 2)]
+
+def _match(resp, pat):
+    import re
+    rx = ""
+    for tk in pat.split():
+        if tk == "??": rx += "[0-9A-F]{2} ?"
+        elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
+        else: rx += re.escape(tk) + " ?"
+    return re.search(rx, resp + " ") is not None
+
+def send(name, param=None, fmt=None, tmo=None):
+    """DL.SendSequence replacement: runs the TID of the .txt file"""
+    key = None
+    if (name is None or vb_str(name).strip() == "") and param is not None:
+        key = "RAW " + " ".join(vb_str(param).upper().split())
+        if key not in SEQ: key = None
+    else:
+        key = _find_seq(name)
+    if key is None:
+        warn("Send sequence not found: [" + vb_str(name) + "]")
+        _last.update(tid=None, name=vb_str(name), rsp=[])
+        return False
+    tid, tmpl, frame = SEQ[key]
+    body = tmpl
+    if "??" in tmpl and key[:4] != "RAW ":
+        pb = _param_bytes(param, fmt) if param is not None else []
+        out = []
+        for b in tmpl.split():
+            if b == "??":
+                out.append(pb.pop(0) if pb else "00")
+            else:
+                out.append(b)
+        body = " ".join(out)
+    hdr = "56 69 56 4F 74 65 63 68 32 00".split()
+    bb = body.split()
+    ln = len(bb) - 2
+    _last["tx"] = hdr + bb[:2] + ["%02X" % (ln >> 8), "%02X" % (ln & 0xFF)] + bb[2:] + ["00", "00"]
+    _last["txname"] = key
+    if "DL_OnSend" in globals():
+        try: DL_OnSend()
+        except Exception as e: warn("DL_OnSend: " + str(e))
+    t0 = _now_ms()
+    if body != tmpl:
+        ok = DL.SendCommand_ReplaceCommand(tid, body)
+    elif tmo is not None:
+        ok = DL.SendCommand(tid, max(int(vb_num(tmo)), MIN_TIMEOUT))
+    else:
+        ok = DL.SendCommand(tid)
+    ms = _now_ms() - t0
+    rsp = _resp_list()
+    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
+    if "DL_OnReceive" in globals():
+        for r in rsp:
+            nm = ""
+            for k in RX_ORDER:
+                if _match(r, RX[k]):
+                    nm = k
+                    break
+            if nm:
+                _last["rxname"] = nm
+                _last["rx"] = _bytes(r)
+                try: DL_OnReceive()
+                except Exception as e: warn("DL_OnReceive: " + str(e))
+    return ok
+
+def wait(name, count=1, tmo=None):
+    """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
+    key = _find_rx(name)
+    if key is None:
+        warn("Receive sequence not found: [" + vb_str(name) + "]")
+        return 0
+    pat = RX[key]
+    if _last["tid"] is None:
+        DL.SetWindowText("Orange", "No command sent before waiting for [" + key + "]")
+        return 0
+    rsp = _last["rsp"]
+    hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
+    idx = hit[0] if hit else 0
+    ok = DL.Check_RXResponse(idx, pat, False)
+    if ok and len(hit) >= int(vb_num(count)):
+        ms = _last.get("ms")
+        if tmo is not None and ms is not None:
+            lim = vb_num(tmo)
+            if ms > lim:
+                DL.SetWindowText("Red", "[" + key + "] received in %d ms, limit %d ms => too slow" % (int(ms), int(lim)))
+                return 0
+            DL.SetWindowText("Green", "[" + key + "] received in %d ms (limit %d ms)" % (int(ms), int(lim)))
+            return 1
+        DL.SetWindowText("Green", "[" + key + "] received")
+        return 1
+    DL.SetWindowText("Orange", "[" + key + "] not received")
+    return 0
+
+def reset(*a):
+    return None
+
+def rx_peek(pos, fmt=None):
+    b = _last.get("rx", [])
+    pos = int(vb_num(pos))
+    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
+    return 0
+
+def rx_name(): return _last.get("rxname", "")
+def rx_data(fmt=None): return " ".join(_last.get("rx", []))
+def tx_peek(pos, fmt=None):
+    b = _last.get("tx", [])
+    pos = int(vb_num(pos))
+    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
+    return 0
+def tx_name(): return _last.get("txname", "")
+def tx_data(fmt=None): return " ".join(_last.get("tx", []))
+def rx_count(*a): return len(_last.get("rsp", []))
+
+def ask_reader_type():
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+        return "NEO2"
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+        return "GR"
+    return "NEO1"
+
+# =====================================================================
+#  Converted from EDCT05-3.pts
+# =====================================================================
+result = 1
+errCnt = 0
+Prompting = ["OFF", "ON"]
+authn = 1
+authnMsg = ""
+ProjectName = "EDCT05-3"
+countf = EMPTY
+i = EMPTY
+j = EMPTY
+r = []
+r = vb_dim(44)
+
+def countfail():
+    global countf, j
+    j = 0
+    _t1_end = vb_num(44)
+    _t1_step = vb_num(1)
+    while (vb_num(j) <= _t1_end) if _t1_step >= 0 else (vb_num(j) >= _t1_end):
+        if vb_eq(r[vb_int(j)], 0):
+            countf = vb_add(countf, 1)
+        j = vb_num(j) + _t1_step
+
+def precondition():
+    global result
+    reset()
+    log("\r\n")
+    log("Erase All Keys...")
+    send("Erase All Keys", tmo=2000)
+    result = wait("erase key ok", 1, 2000)
+    pause(500)
+    if vb_ne(result, 0):
+        reset()
+        log("\r\n")
+        log("Set DUKPT Key Encryption Type...")
+        send("0-use TDES to encrypt (C7-32)", tmo=2000)
+        result = wait("set dukpt type", 1, 2000)
+        pause(500)
+        if vb_ne(result, 0):
+            reset()
+            log("\r\n")
+            log("Get DUKPT Key Encryption Type...")
+            send("Get account DUKPT encryption type (C7-33)", tmo=2000)
+            result = wait("get dukpt type", 1, 2000)
+            pause(500)
+            if vb_ne(result, 0):
+                log(cat("\r\n", "OK!"))
+            else:
+                log(cat("\r\n", "Get DUKPT Key Encryption Type: FAIL!"))
+        else:
+            log(cat("\r\n", "Set DUKPT Key Encryption Type: FAIL!"))
+    else:
+        log(cat("\r\n", "Erase All Keys: FAIL!"))
+
+def loadkey_D():
+    global result
+    log("\r\n")
+    log("Loading DUKPT key...")
+    reset()
+    send("Load Plaintext KPK Component (the 1st)", tmo=2000)
+    result = wait("load kpk ok", 1, 2000)
+    pause(500)
+    if vb_ne(result, 0):
+        reset()
+        send("Load Plaintext KPK Component (the last)", tmo=2000)
+        result = wait("load kpk ok", 1, 2000)
+        pause(500)
+        if vb_ne(result, 0):
+            reset()
+            send("Load KPK", tmo=2000)
+            result = wait("load kpk ok", 1, 2000)
+            pause(500)
+            if vb_ne(result, 0):
+                reset()
+                send("Load DUKPT key (key index 5)", tmo=2000)
+                result = wait("dukpt ok", 1, 2000)
+                pause(500)
+                if vb_ne(result, 0):
+                    log(cat("\r\n", "OK!"))
+                else:
+                    log(cat("\r\n", "Load DUKPT key (key index 5): FAIL!"))
+            else:
+                log(cat("\r\n", "Load KPK: FAIL!"))
+        else:
+            log(cat("\r\n", "Load Plaintext KPK Component (the last): FAIL!"))
+    else:
+        log(cat("\r\n", "Load Plaintext KPK Component (the 1st): FAIL!"))
+
+# ---------------- TEST BEGINS ----------------
+DL.SetWindowText("Blue", "TEST CASE: EDCT05-3")
+try:
+    if vb_ne(result, 0):
+        reset()
+        log("\r\n")
+        log("--- Data Encryption: Enable")
+        send("Data Encryption Enable (C7-36)", tmo=2000)
+        result = wait("enc on", 1, 2000)
+    else:
+        countf = vb_add(countf, 1)
+    if vb_ne(result, 0):
+        reset()
+        log("\r\n")
+        log("--- Poll on Demand")
+        send("Poll on Demand", tmo=2000)
+        result = wait("Poll Response", 1, 2000)
+        pause(500)
+    else:
+        countf = vb_add(countf, 1)
+    if vb_ne(result, 0):
+        reset()
+        log("\r\n")
+        log("--- Burst mode Off")
+        send("burst mode off", tmo=2000)
+        result = wait("burst off", 1, 2000)
+        pause(500)
+    else:
+        countf = vb_add(countf, 1)
+    if vb_ne(result, 0):
+        i = 1
+        _t1_end = vb_num(7)
+        _t1_step = vb_num(1)
+        while (vb_num(i) <= _t1_end) if _t1_step >= 0 else (vb_num(i) >= _t1_end):
+            if vb_ne(result, 0):
+                precondition()
+                if vb_ne(result, 0):
+                    loadkey_D()
+                else:
+                    countf = vb_add(countf, 1)
+            else:
+                countf = vb_add(countf, 1)
+            reset()
+            log("\r\n")
+            if vb_eq(i, 1):
+                log("--- 04-00-----DFEF4B = A0 T1+Only First Element Found")
+            if vb_eq(i, 2):
+                log("--- 04-00-----DFEF4B = 90 T2+Only First Element Found")
+            if vb_eq(i, 3):
+                log("--- 04-00-----DFEF4B = 88 T3+Only First Element Found")
+            if vb_eq(i, 4):
+                log("--- 04-00-----DFEF4B = B0 T1+T2+Only First Element Found")
+            if vb_eq(i, 5):
+                log("--- 04-00-----DFEF4B = A8 T1+T3+Only First Element Found")
+            if vb_eq(i, 6):
+                log("--- 04-00-----DFEF4B = 98 T2+T3+Only First Element Found")
+            if vb_eq(i, 7):
+                log("--- 04-00-----DFEF4B = B8 T1+T2+T3+Only First Element Found")
+            send(cat("04-00-----DFEF4B ", i), tmo=10000)
+            result = wait("burst off", 1, 10000)
+            msgbox("Click OK and then Tap MChip", 0)
+            reset()
+            log("\r\n")
+            log("--- 02-40 Activate Transaction")
+            send("02-40", tmo=10000)
+            result = wait("02-01 resp", 1, 10000)
+            if vb_ne(result, 0):
+                r[vb_int(0)] = wait("Tag FFEE12", 1, 2000)
+                if vb_eq(r[vb_int(0)], 0):
+                    log(cat("\r\n", "Tag FFEE12...FAIL!"))
+                r[vb_int(1)] = wait("Tag 50", 1, 1000)
+                if vb_eq(r[vb_int(1)], 0):
+                    log(cat("\r\n", "Tag 50...FAIL!"))
+                r[vb_int(2)] = wait("Tag 56 - Enc dukpt", 1, 1000)
+                if vb_eq(r[vb_int(2)], 0):
+                    log(cat("\r\n", "Tag 56 - Enc dukpt...FAIL!"))
+                r[vb_int(3)] = wait("Tag 82", 1, 1000)
+                if vb_eq(r[vb_int(3)], 0):
+                    log(cat("\r\n", "Tag 82...FAIL!"))
+                r[vb_int(4)] = wait("Tag 84", 1, 1000)
+                if vb_eq(r[vb_int(4)], 0):
+                    log(cat("\r\n", "Tag 84...FAIL!"))
+                r[vb_int(5)] = wait("Tag 95", 1, 1000)
+                if vb_eq(r[vb_int(5)], 0):
+                    log(cat("\r\n", "Tag 95...FAIL!"))
+                r[vb_int(6)] = wait("Tag 9A", 1, 1000)
+                if vb_eq(r[vb_int(6)], 0):
+                    log(cat("\r\n", "Tag 9A...FAIL!"))
+                r[vb_int(7)] = wait("Tag 9C", 1, 1000)
+                if vb_eq(r[vb_int(7)], 0):
+                    log(cat("\r\n", "Tag 9C...FAIL!"))
+                r[vb_int(8)] = wait("Tag 5F2A", 1, 1000)
+                if vb_eq(r[vb_int(8)], 0):
+                    log(cat("\r\n", "Tag 5F2A...FAIL!"))
+                r[vb_int(9)] = wait("Tag 5F2D", 1, 1000)
+                if vb_eq(r[vb_int(9)], 0):
+                    log(cat("\r\n", "Tag 5F2D...FAIL!"))
+                r[vb_int(10)] = wait("Tag 9F02", 1, 1000)
+                if vb_eq(r[vb_int(10)], 0):
+                    log(cat("\r\n", "Tag 9F02...FAIL!"))
+                r[vb_int(11)] = wait("Tag 9F03", 1, 1000)
+                if vb_eq(r[vb_int(11)], 0):
+                    log(cat("\r\n", "Tag 9F03...FAIL!"))
+                r[vb_int(12)] = wait("Tag 9F06", 1, 1000)
+                if vb_eq(r[vb_int(12)], 0):
+                    log(cat("\r\n", "Tag 9F06...FAIL!"))
+                r[vb_int(13)] = wait("Tag 9F09", 1, 1000)
+                if vb_eq(r[vb_int(13)], 0):
+                    log(cat("\r\n", "Tag 9F09...FAIL!"))
+                r[vb_int(14)] = wait("Tag 9F11", 1, 1000)
+                if vb_eq(r[vb_int(14)], 0):
+                    log(cat("\r\n", "Tag 9F11...FAIL!"))
+                r[vb_int(15)] = wait("Tag 9F12", 1, 1000)
+                if vb_eq(r[vb_int(15)], 0):
+                    log(cat("\r\n", "Tag 9F12...FAIL!"))
+                r[vb_int(16)] = wait("Tag 9F1A", 1, 1000)
+                if vb_eq(r[vb_int(16)], 0):
+                    log(cat("\r\n", "Tag 9F1A...FAIL!"))
+                r[vb_int(17)] = wait("Tag 9F1E", 1, 1000)
+                if vb_eq(r[vb_int(17)], 0):
+                    log(cat("\r\n", "Tag 9F1E...FAIL!"))
+                r[vb_int(18)] = wait("Tag 9F21", 1, 1000)
+                if vb_eq(r[vb_int(18)], 0):
+                    log(cat("\r\n", "Tag 9F21...FAIL!"))
+                r[vb_int(19)] = wait("Tag 9F33", 1, 1000)
+                if vb_eq(r[vb_int(19)], 0):
+                    log(cat("\r\n", "Tag 9F33...FAIL!"))
+                r[vb_int(20)] = wait("Tag 9F34", 1, 1000)
+                if vb_eq(r[vb_int(20)], 0):
+                    log(cat("\r\n", "Tag 9F34...FAIL!"))
+                r[vb_int(21)] = wait("Tag 9F35", 1, 1000)
+                if vb_eq(r[vb_int(21)], 0):
+                    log(cat("\r\n", "Tag 9F35...FAIL!"))
+                r[vb_int(22)] = wait("Tag 9F36", 1, 1000)
+                if vb_eq(r[vb_int(22)], 0):
+                    log(cat("\r\n", "Tag 9F36...FAIL!"))
+                r[vb_int(23)] = wait("Tag 9F37", 1, 1000)
+                if vb_eq(r[vb_int(23)], 0):
+                    log(cat("\r\n", "Tag 9F37...FAIL!"))
+                r[vb_int(24)] = wait("Tag 9F39", 1, 1000)
+                if vb_eq(r[vb_int(24)], 0):
+                    log(cat("\r\n", "Tag 9F39...FAIL!"))
+                r[vb_int(25)] = wait("Tag 9F53", 1, 1000)
+                if vb_eq(r[vb_int(25)], 0):
+                    log(cat("\r\n", "Tag 9F53...FAIL!"))
+                r[vb_int(26)] = wait("Tag 9F6B - Enc dukpt", 1, 1000)
+                if vb_eq(r[vb_int(26)], 0):
+                    log(cat("\r\n", "Tag 9F6B - Enc dukpt...FAIL!"))
+                r[vb_int(27)] = wait("Tag 9F6D", 1, 1000)
+                if vb_eq(r[vb_int(27)], 0):
+                    log(cat("\r\n", "Tag 9F6D...FAIL!"))
+                r[vb_int(28)] = wait("Tag 9F6E", 1, 1000)
+                if vb_eq(r[vb_int(28)], 0):
+                    log(cat("\r\n", "Tag 9F6E...FAIL!"))
+                r[vb_int(29)] = wait("Tag DF8129", 1, 1000)
+                if vb_eq(r[vb_int(29)], 0):
+                    log(cat("\r\n", "Tag DF8129...FAIL!"))
+                r[vb_int(30)] = wait("Tag FF8106", 1, 1000)
+                if vb_eq(r[vb_int(30)], 0):
+                    log(cat("\r\n", "Tag FF8106...FAIL!"))
+                r[vb_int(31)] = wait("Tag DF812A - Enc dukpt", 1, 1000)
+                if vb_eq(r[vb_int(31)], 0):
+                    log(cat("\r\n", "Tag DF812A - Enc dukpt...FAIL!"))
+                r[vb_int(32)] = wait("Tag DF812B - Enc dukpt", 1, 1000)
+                if vb_eq(r[vb_int(32)], 0):
+                    log(cat("\r\n", "Tag DF812B - Enc dukpt...FAIL!"))
+                r[vb_int(33)] = wait("Tag DF8115", 1, 1000)
+                if vb_eq(r[vb_int(33)], 0):
+                    log(cat("\r\n", "Tag DF8115...FAIL!"))
+                r[vb_int(34)] = wait("Tag 9F6E", 1, 1000)
+                if vb_eq(r[vb_int(34)], 0):
+                    log(cat("\r\n", "Tag 9F6E...FAIL!"))
+                r[vb_int(35)] = wait("Tag FF8105", 1, 1000)
+                if vb_eq(r[vb_int(35)], 0):
+                    log(cat("\r\n", "Tag FF8105...FAIL!"))
+                r[vb_int(36)] = wait("Tag FFEE01", 1, 1000)
+                if vb_eq(r[vb_int(36)], 0):
+                    log(cat("\r\n", "Tag FFEE01...FAIL!"))
+                r[vb_int(37)] = wait("Tag DF30", 1, 1000)
+                if vb_eq(r[vb_int(37)], 0):
+                    log(cat("\r\n", "Tag DF30...FAIL!"))
+                r[vb_int(38)] = wait("Tag DF31 - Enc dukpt", 1, 1000)
+                if vb_eq(r[vb_int(38)], 0):
+                    log(cat("\r\n", "Tag DF31 - Enc dukpt...FAIL!"))
+                r[vb_int(39)] = wait("Tag DF32 - Enc dukpt", 1, 1000)
+                if vb_eq(r[vb_int(39)], 0):
+                    log(cat("\r\n", "Tag DF32 - Enc dukpt...FAIL!"))
+                r[vb_int(40)] = wait("Tag DFEE26", 1, 1000)
+                if vb_eq(r[vb_int(40)], 0):
+                    log(cat("\r\n", "Tag DFEE26...FAIL!"))
+                r[vb_int(41)] = wait("Tag 9F6B - mask", 1, 1000)
+                if vb_eq(r[vb_int(41)], 0):
+                    log(cat("\r\n", "Tag 9F6B - mask...FAIL!"))
+                r[vb_int(42)] = wait("Tag 56 - mask", 1, 1000)
+                if vb_eq(r[vb_int(42)], 0):
+                    log(cat("\r\n", "Tag 56 - mask...FAIL!"))
+                r[vb_int(43)] = wait(cat("DFEF4C ", i), 1, 1000)
+                if vb_eq(r[vb_int(43)], 0):
+                    log(cat("\r\n", "DFEF4C...FAIL!"))
+                r[vb_int(44)] = wait(cat("DFEF4D ", i), 1, 1000)
+                if vb_eq(r[vb_int(44)], 0):
+                    log(cat("\r\n", "DFEF4D...FAIL!"))
+                countfail()
+            else:
+                countf = vb_add(countf, 1)
+                log(cat("\r\n", "** RX format...FAIL! **"))
+            pause(500)
+            i = vb_num(i) + _t1_step
+    else:
+        countf = vb_add(countf, 1)
+    if vb_ne(countf, 0):
+        result = 0
+        log("\r\n")
+        log("==============")
+        log(cat("FAIL items: ", countf))
+        log("==============")
+    else:
+        result = 1
+except SystemExit:
+    pass
+if not truthy(result):
+    fail("Final result = FAILED")
+summary()

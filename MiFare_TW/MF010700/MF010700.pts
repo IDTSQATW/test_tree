@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-16385
+14099
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -224,12 +224,12 @@ PrintMyResult(result)
 DL.ResetReceiveCounter "MiFare ERROR"
 
 DL.SendSequence "Read Block 49"
-result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
+result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
 PrintMyResult(result)
 DL.ResetReceiveCounter "MiFare ERROR"
 
 DL.SendSequence "Read Block 57"
-result = DL.WaitForSequence("MiFare ERROR", 1, 5000)
+result = DL.WaitForSequence("Block Read (OK)", 1, 5000)
 PrintMyResult(result)
 DL.ResetReceiveCounter "MiFare ERROR"
 

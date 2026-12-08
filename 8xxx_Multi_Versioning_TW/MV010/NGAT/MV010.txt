@@ -1,0 +1,5 @@
+TID:Get RT1050 Chip Memory Usage Information (09-31)
+CMD:09 31
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG

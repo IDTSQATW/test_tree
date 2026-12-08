@@ -1,0 +1,5 @@
+TID:C7-3F Get TM4 Firmware Version Information
+CMD:C7 3F
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG

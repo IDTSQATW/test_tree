@@ -1,0 +1,11 @@
+TID:09-15 Get System Info (Get K81 all available system info)
+CMD:09 15 3F
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:09-15 Get System Info (Get RT1050 all available system info)
+CMD:09 15 7F
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG

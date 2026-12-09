@@ -1,0 +1,6 @@
+TID:77-83 Get Bluetooth Local Information
+CMD:77 83
+EXR:
+TIMEOUT:2000
+PROTOCOL:IDG
+

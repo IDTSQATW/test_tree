@@ -1,4 +1,4 @@
-Docklight Log File (HEX) - Started 2026/6/9 11:53:32.378 
+Docklight Log File (HEX) - Started 2026/12/9 11:18:18.283 
  TEST CASE: SGP207
 
  --- Set POS COM PORT Settings
@@ -8,5 +8,5 @@ Docklight Log File (HEX) - Started 2026/6/9 11:53:32.378
 
 
 
-Docklight Log File (HEX) - Stopped 2026/6/9 11:53:33.896 
+Docklight Log File (HEX) - Stopped 2026/12/9 11:18:18.676 
 

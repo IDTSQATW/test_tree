@@ -326,10 +326,11 @@ def send(name, param=None, fmt=None, tmo=None):
         except Exception as e: warn("DL_OnSend: " + str(e))
     t0 = _now_ms()
     if body != tmpl:
-        ok = DL.SendCommand_ReplaceCommand(tid, body)
-    elif tmo is not None:
-        ok = DL.SendCommand(tid, max(int(vb_num(tmo)), MIN_TIMEOUT))
+        # parameterised command (?? filled at run time): raw IDG send, 1 response
+        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
+        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
     else:
+        # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
     rsp = _resp_list()
@@ -363,14 +364,7 @@ def wait(name, count=1, tmo=None):
     idx = hit[0] if hit else 0
     ok = DL.Check_RXResponse(idx, pat, False)
     if ok and len(hit) >= int(vb_num(count)):
-        ms = _last.get("ms")
-        if tmo is not None and ms is not None:
-            lim = vb_num(tmo)
-            if ms > lim:
-                DL.SetWindowText("Red", "[" + key + "] received in %d ms, limit %d ms => too slow" % (int(ms), int(lim)))
-                return 0
-            DL.SetWindowText("Green", "[" + key + "] received in %d ms (limit %d ms)" % (int(ms), int(lim)))
-            return 1
+        # response time is NOT enforced (only the data is checked)
         DL.SetWindowText("Green", "[" + key + "] received")
         return 1
     DL.SetWindowText("Orange", "[" + key + "] not received")

@@ -1,0 +1,6 @@
+TID:One long beep of 800ms
+CMD:01 02 FF 08 00 00
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+

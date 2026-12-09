@@ -1,0 +1,66 @@
+TID:PassThrough Start
+CMD:2C 01 01
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:NCR Pass Through - Antenna On, Poll Token Off, 1 Beep, LED 3 Off
+CMD:2C 0B 19 00 01 03 00 00 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:NCR Pass Through - Antenna On, Poll Token Off, 1 Beep, LED 3 On
+CMD:2C 0B 19 00 01 03 01 00 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:NCR Pass Through - Antenna On, Poll Token Off, 1 Beep, LED 2 Off
+CMD:2C 0B 19 00 01 02 00 00 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:NCR Pass Through - Antenna On, Poll Token Off, 1 Beep, LED 2 On
+CMD:2C 0B 19 00 01 02 01 00 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:NCR Pass Through - Antenna On, Poll Token Off, 1 Beep, LED 1 Off
+CMD:2C 0B 19 00 01 01 00 00 00
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:NCR Pass Through - Antenna On, Poll Token Off, 1 Beep, LED 1 On
+CMD:2C 0B 19 00 01 01 01 00 00
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:NCR Pass Through - Antenna On, Poll Token Off, 1 Beep, All LED Off
+CMD:2C 0B 19 00 01 FF 00 00 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:NCR Pass Through - Antenna On, Poll Token Off, 1 Beep, All LED On
+CMD:2C 0B 19 00 01 FF 01 00 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:PassThrough Stop
+CMD:2C 01 00
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Raw 2C 01 00
+CMD:2C 01 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+

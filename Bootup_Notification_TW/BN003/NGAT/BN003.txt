@@ -1,0 +1,18 @@
+TID:Boot up Notification Off
+CMD:14 01 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Bootup Notification 01 On (raw)
+CMD:14 01 01
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Boot up Notification 02 On (frame)
+CMD:14 01 02
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+

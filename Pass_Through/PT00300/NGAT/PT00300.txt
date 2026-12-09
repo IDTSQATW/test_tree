@@ -1,0 +1,72 @@
+TID:Enable Pass Through
+CMD:2C 01 01
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Pass-Through - STOP
+CMD:2C 01 00
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Buzzer Control - Long Beep; 200 ms (00h)
+CMD:0B 02 00
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Buzzer Control - Long Beep; 400 ms (01h)
+CMD:0B 02 01
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Buzzer Control - Long Beep; 600 ms (02h)
+CMD:0B 02 02
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Buzzer Control - Long Beep; 800 ms (03h)
+CMD:0B 02 03
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Buzzer Control - Long Beep ; Invalid range (05h)
+CMD:0B 02 05
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+
+TID:Buzzer Control - Short Beep ; 1 Beep (01h)
+CMD:0B 01 01
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Buzzer Control - Short Beep ; 2 Beep (02h)
+CMD:0B 01 02
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Buzzer Control - Short Beep ; 3 Beep (03h)
+CMD:0B 01 03
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Buzzer Control - Short Beep ; 4 Beep (04h)
+CMD:0B 01 04
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Raw 2C 01 00
+CMD:2C 01 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+

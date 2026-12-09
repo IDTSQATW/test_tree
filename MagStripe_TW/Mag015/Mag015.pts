@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-35772
+22815
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -280,7 +280,7 @@ end if
 '------------------------------------------------------------
 dl.addcomment vbcrlf
 DL.SendSequence "poll on demand"
-dl.pause 2000
+dl.pause 200
 
 DL.AddComment vbCrLf
 PrintMyResult(result)
@@ -292,7 +292,6 @@ End If '""
 '------------------------------------------------------------
 'Result verdict (!!!!! DO NOT EDIT !!!!!)
 '------------------------------------------------------------
-DL.pause 1000
 
 If result = 0 then
   DL.AddComment Chr(13) & "Result = FAILED"

@@ -1,0 +1,6 @@
+TID:Fourt short beeps
+CMD:01 02 FF 04 00 00
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+

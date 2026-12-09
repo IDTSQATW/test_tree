@@ -1,0 +1,6 @@
+TID:GETFirmwareVersionProtocol2
+CMD:29 00
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+

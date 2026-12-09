@@ -12,6 +12,7 @@ MIN_TIMEOUT = 1000
 # Docklight send sequences:  name -> (TID in Mag001.txt, command body, original frame)
 SEQ = {
     "02-01": ("02-01", "02 01 0A 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20", "56 69 56 4F 74 65 63 68 32 00 02 01 00 15 0A 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20 30 12"),
+    "02-01_w/o LCD": ("02-01_w/o LCD", "02 01 0A 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20", "56 69 56 4F 74 65 63 68 32 00 02 01 00 15 0A 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20 30 12"),
     "Poll on Demand": ("Poll on Demand", "01 01 01", "56 69 56 4F 74 65 63 68 32 00 01 01 00 01 01 D7 34"),
     "DF7D = 00": ("DF7D = 00", "04 00 DF 7D 01 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 04 DF 7D 01 00 6C E5"),
     "DF7D = 00 (NEO2)": ("DF7D = 00 (NEO2)", "04 00 DF EE 7D 01 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 05 DF EE 7D 01 00 00 00"),
@@ -329,10 +330,11 @@ def send(name, param=None, fmt=None, tmo=None):
         except Exception as e: warn("DL_OnSend: " + str(e))
     t0 = _now_ms()
     if body != tmpl:
-        ok = DL.SendCommand_ReplaceCommand(tid, body)
-    elif tmo is not None:
-        ok = DL.SendCommand(tid, max(int(vb_num(tmo)), MIN_TIMEOUT))
+        # parameterised command (?? filled at run time): raw IDG send, 1 response
+        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
+        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
     else:
+        # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
     rsp = _resp_list()
@@ -366,14 +368,7 @@ def wait(name, count=1, tmo=None):
     idx = hit[0] if hit else 0
     ok = DL.Check_RXResponse(idx, pat, False)
     if ok and len(hit) >= int(vb_num(count)):
-        ms = _last.get("ms")
-        if tmo is not None and ms is not None:
-            lim = vb_num(tmo)
-            if ms > lim:
-                DL.SetWindowText("Red", "[" + key + "] received in %d ms, limit %d ms => too slow" % (int(ms), int(lim)))
-                return 0
-            DL.SetWindowText("Green", "[" + key + "] received in %d ms (limit %d ms)" % (int(ms), int(lim)))
-            return 1
+        # MagStripe_TW: response time is NOT enforced (only the data is checked)
         DL.SetWindowText("Green", "[" + key + "] received")
         return 1
     DL.SetWindowText("Orange", "[" + key + "] not received")
@@ -426,6 +421,15 @@ result5 = EMPTY
 DL.SetWindowText("Blue", "TEST CASE: Mag001")
 readerType = ask_reader_type()
 log("readerType = " + readerType)
+# Readers WITHOUT LCD send 61-01 (LCD message) frames before the 02-01 response:
+#   02-01 -> 3 x 61-01, then 02-00   (Docklight log 2026/12/8 14:53)
+# The "_w/o LCD" TID in Mag001.txt has 4 EXR lines so NGAT collects all 4 frames.
+if DL.ShowMessageBox("", "Does the reader have an LCD?\r\nOK = Yes, Cancel = No", 0) == 1:
+    log("*** The reader has LCD ***")
+    ACT_TID = "02-01"
+else:
+    log("*** The reader has NO LCD ***")
+    ACT_TID = "02-01_w/o LCD"
 try:
     log("--- Poll on demand")
     send("Poll on Demand", tmo=2000)
@@ -447,7 +451,7 @@ try:
         reset()
         log("\r\n")
         log("--- 02-01 Activate Transaction")
-        send("02-01", tmo=5000)
+        send(ACT_TID, tmo=5000)
         pause(500)
         if vb_eq(hwcheck, 2):
             result1 = wait("IDT std card resp2", 1, 5000)

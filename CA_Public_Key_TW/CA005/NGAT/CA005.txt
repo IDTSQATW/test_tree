@@ -1,0 +1,6 @@
+TID:get all groups
+CMD:03 07
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+

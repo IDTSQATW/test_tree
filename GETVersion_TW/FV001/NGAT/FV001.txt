@@ -1,0 +1,12 @@
+TID:GETFirmwareVersionP2 (unnecessary data)
+CMD:29 00
+EXR:
+TIMEOUT:1000
+PROTOCOL:IDG
+
+TID:GETFirmwareVersionP2 (unsupported data)
+CMD:29 00 11
+EXR:
+TIMEOUT:1000
+PROTOCOL:IDG
+

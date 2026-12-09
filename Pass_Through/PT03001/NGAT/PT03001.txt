@@ -1,0 +1,18 @@
+TID:Buzzer Control - Invalid Buzzer Control (1Ah) and invalid data field range (05h)
+CMD:0B 1A 05
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Raw 2C 01 00
+CMD:2C 01 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Raw 2C 01 01
+CMD:2C 01 01
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+

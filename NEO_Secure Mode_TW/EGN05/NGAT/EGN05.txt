@@ -1,0 +1,36 @@
+TID:Erase All Key (83-00)
+CMD:83 00
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:04-F0
+CMD:04 F0
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Set remote key injection timeout 120
+CMD:C7 2D 00 78
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Set remote key injection timeout 3600
+CMD:C7 2D 0E 10
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Set error time less than 119
+CMD:C7 2D 00 77
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Get remote key injection timeout
+CMD:C7 2E
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+

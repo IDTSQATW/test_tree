@@ -1,0 +1,12 @@
+TID:Erase DUKPT account key + admin key
+CMD:C7 35 00
+EXR:
+TIMEOUT:2000
+PROTOCOL:IDG
+
+TID:Get Admin Key Status - (C7-2F)
+CMD:C7 2F
+EXR:
+TIMEOUT:2000
+PROTOCOL:IDG
+

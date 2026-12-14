@@ -49,7 +49,7 @@ if (Result):
             target_patterns1 = [
                 'DF EF 61 02 50 24',
                 ]
-            if any(pattern not in strCardData for pattern in target_patterns1):
+            if any(pattern in strCardData for pattern in target_patterns1):   #NEO3-20650
                 DL.SetWindowText("red", "Tag DFEF61 (1) FAIL")
                 DL.fails = DL.fails + 1
                 

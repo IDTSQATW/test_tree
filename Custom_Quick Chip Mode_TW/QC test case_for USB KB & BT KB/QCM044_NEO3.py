@@ -12,6 +12,35 @@ strKey = '0123456789ABCDEFFEDCBA9876543210'
 
 # Objective: enable Low Power Card Detection Mode will not break 3 interfaces transaction.
 
+# Ask first: does the reader support Low Power Card Detection Mode?
+# Yes = supported, No = not supported -> the script fails and stops here
+# A Windows Yes/No dialog is used (it waits for the answer); DL.ShowMessageBox has only an OK button.
+def ask_yes_no(title, text):
+	try:
+		import clr
+		clr.AddReference("System.Windows.Forms")
+		from System.Windows.Forms import MessageBox, MessageBoxButtons, MessageBoxIcon, MessageBoxDefaultButton, MessageBoxOptions, DialogResult
+		r = MessageBox.Show(text, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+		                    MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly)
+		return r == DialogResult.Yes
+	except Exception as e:
+		DL.SetWindowText("red", "*** Cannot show the Yes/No dialog: " + str(e))
+		return None
+
+ans = ask_yes_no("Low Power Card Detection Mode", "Does this reader support Low Power Card Detection Mode?")
+if ans == True:
+	supportLPCD = 1
+else:
+	supportLPCD = 0
+if supportLPCD == 1:
+	DL.SetWindowText("black", "*** Low Power Card Detection Mode: supported")
+else:
+	if ans == False:
+		DL.SetWindowText("red", "*** Low Power Card Detection Mode: NOT supported -> test FAIL, stop")
+	else:
+		DL.SetWindowText("red", "*** No answer for Low Power Card Detection Mode -> test FAIL, stop")
+	Result = False
+
 # Poll on demand
 if (Result):
 	DL.SetWindowText("black", "*** Poll on demand")
@@ -182,26 +211,27 @@ else:
     DL.fails=DL.fails+1
     
 #-----------------------------------------------------------------
-DL.ShowMessageBox("Connection check", "Reader connect w/ PC via USB cable and then click OK", 0)
-#-----------------------------------------------------------------
-# Poll on demand
-DL.SetWindowText("black", "*** Poll on demand")
-DL.SendIOCommand("IDG", "01 01 01", 3000, 1) 
-Result = DL.Check_RXResponse("01 00 00 00")	
-time.sleep(10)
-# Disable Low Power Card Detection Mode
-DL.SetWindowText("black", "*** Disable LPCD mode")
-DL.SendIOCommand("IDG", "F0 12 00", 3000, 1) 
-Result = DL.Check_RXResponse("F0 00")
-# Set DFEE7F = 00 (NEO2)
-DL.SetWindowText("black", "*** Set DFEE7F = 00 (NEO2)")
-DL.SendIOCommand("IDG", "04 00 DFEE7F 01 00", 3000, 1) 
-Result = DL.Check_RXResponse("04 00 00 00")	
-# QuickChip mode
-DL.SetWindowText("black", "*** QuickChip mode (02)")
-DL.SendIOCommand("IDG", "01 01 02", 3000, 1) 
-Result = DL.Check_RXResponse("01 00 00 00")	
-time.sleep(1)
+# Restore settings (skipped when LPCD is not supported: nothing was changed)
+if supportLPCD == 1:
+	DL.ShowMessageBox("Connection check", "Reader connect w/ PC via USB cable and then click OK", 0)
+	# Poll on demand
+	DL.SetWindowText("black", "*** Poll on demand")
+	DL.SendIOCommand("IDG", "01 01 01", 3000, 1) 
+	Result = DL.Check_RXResponse("01 00 00 00")	
+	time.sleep(10)
+	# Disable Low Power Card Detection Mode
+	DL.SetWindowText("black", "*** Disable LPCD mode")
+	DL.SendIOCommand("IDG", "F0 12 00", 3000, 1) 
+	Result = DL.Check_RXResponse("F0 00")
+	# Set DFEE7F = 00 (NEO2)
+	DL.SetWindowText("black", "*** Set DFEE7F = 00 (NEO2)")
+	DL.SendIOCommand("IDG", "04 00 DFEE7F 01 00", 3000, 1) 
+	Result = DL.Check_RXResponse("04 00 00 00")	
+	# QuickChip mode
+	DL.SetWindowText("black", "*** QuickChip mode (02)")
+	DL.SendIOCommand("IDG", "01 01 02", 3000, 1) 
+	Result = DL.Check_RXResponse("01 00 00 00")	
+	time.sleep(1)
 #-----------------------------------------------------------------
 if(0 < (DL.fails + DL.warnings)):
 	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))

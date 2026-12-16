@@ -1,17 +1,14 @@
 
-16:55:53: If Issue ?
+11:11:32: If Issue ?
 Path_File:C:\test_tree\Custom_Quick Chip Mode_TW\QC test case_for USB KB & BT KB\QCM008_NEO3.txt
 Running Info>>
-[Issue Count: 2]
+[Issue Count: 1]
 [Wrong Items]
->>>Error item ( 10 ).
-SWIPEKB: click OK, then swipe card w/ abnormal method (transaction is failed).
-
 >>>Error item ( 14 ).
 >>> CT transaction
 
 
-16:55:53: >>[Do Scripts]>>
+11:11:32: >>[Do Scripts]>>
 
 Objective: Encryption ON, MSR/ CT/ CL transaction are failed under Quick Chip Mode.
 --------------------
@@ -27,8 +24,7 @@ User Judgment Pass
 >>> MSR transaction (#NEO3-10624)
 SWIPEKB: click OK, then swipe card w/ abnormal method (transaction is failed).
 KB Unit Swipe Card:
-DFEF61025024DFEF57135650363332382046572076312E30302E323739
-Error! >>>> Expect OUT:EXR: DFEF6102F220
+DFEF6102F220DFEF61025024DFEF57135650363332382046572076312E30312E303139
 --------------------
 >>> CT transaction
 SWIPEKB: click OK, then insert card (P/N: 80005206-002).
@@ -37,7 +33,7 @@ Error! >>>> Expect OUT:EXR: DF EE 25 02 50
 >>> CL transaction
 SWIPEKB: click OK, then tap T=0 card.
 KB Unit Swipe Card:
-DFEE2602E100DFEE020427000001DF81290840F0F0F080F0FF00DF8116161C02000000000000000000000000000000000000000096080000000000000000DFEC1C1E08070004FF001C02000000FF00000000000000000000000000000000FF00FFEE0105DFEE300100
+DFEE2602E501DFEE020427000001DF81290840F0F0F080F0FF00DF8116161C02000000000000000000000000000000000000000096080000000000000000DFEC1C1E08070004FF001C02000000FF00000000000000000000000000000000FF00FFEE0105DFEE300100
 MESSAGECK: hear beep twice
 User Judgment Pass
 

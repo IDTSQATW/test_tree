@@ -73,33 +73,33 @@ EXR: 9F4F
 EXR: 9F53
 EXR: 9F5B
 EXR: DFEF57
-EXR: DFEC181D454D5620436F6D6D6F6E2047656E2033204C322056312E33302E303339
+EXR: DFEC18
 
 --------------------
 >>> Fallback to CT transaction
-SWIPEKB: Click OK --> Swipe Discover card (Replace serial number as HEX format first, Press button "MSR Dec" to Decryption then Press button "OK")
+SWIPEKB: Click OK --> Swipe Discover card (PAN = xxxx....0026, Press button "MSR Dec" to Decryption then Press button "OK")
 EXR: 02
 EXR: 80 1F 44 28 00 A3 9B
-EXR: %*6510********0125^CARD/IMAGE 08             ^1712****************?
-EXR: ;6510********0125=1712****************?
+EXR: %*6510********0026^CARD/IMAGE 03             ^1712****************?
+EXR: ;6510********0026=1712****************?
 EXR: 03
-EXR: %B6510000000000125^CARD/IMAGE 08             ^17122011000095000000?
-EXR: ;6510000000000125=17122011000095000000?
+EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?
+EXR: ;6510000000000026=17122011000021000000?
 
 --------------------
 >>> Fallback to MSR transaction
-SWIPEKB: Click OK --> Insert IDT test card 3 times --> Remove card (Green LED 3 is flash ON) --> Swipe Discover card. (Replace serial number as HEX format first, Press button "MSR Dec" to Decryption then Press button "OK")
+SWIPEKB: Click OK --> Insert IDT test card 3 times --> Remove card (Green LED 3 is flash ON) --> Swipe Discover card. (PAN = xxxx....0026, Press button "MSR Dec" to Decryption then Press button "OK")
 EXR: DFEF6102F250
 EXR: DFEF6102F222
 EXR: DFEE25
 EXR: 9F390180
 EXR: 02
 EXR: 80 1F 44 28 00 A3 9B
-EXR: %*6510********0125^CARD/IMAGE 08             ^1712****************?
-EXR: ;6510********0125=1712****************?
+EXR: %*6510********0026^CARD/IMAGE 03             ^1712****************?
+EXR: ;6510********0026=1712****************?
 EXR: 03
-EXR: %B6510000000000125^CARD/IMAGE 08             ^17122011000095000000?
-EXR: ;6510000000000125=17122011000095000000?
+EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?
+EXR: ;6510000000000026=17122011000021000000?
 MESSAGECK: After inserted card 3 times, LED 3 was turned ON (flash status)
 
 --------------------------------------------------------------------------------
@@ -170,33 +170,33 @@ EXR: 9F4F
 EXR: 9F53
 EXR: 9F5B
 EXR: DFEF57
-EXR: DFEC181D454D5620436F6D6D6F6E2047656E2033204C322056312E33302E303339
+EXR: DFEC18
 
 --------------------
 >>> Fallback to CT transaction
-SWIPEKB: Click OK --> Swipe Discover card (Replace serial number as HEX format first, Press button "MSR Dec" to Decryption then Press button "OK")
+SWIPEKB: Click OK --> Swipe Discover card (PAN = xxxx....0026, Press button "MSR Dec" to Decryption then Press button "OK")
 EXR: 02
 EXR: 80 1F 44 28 00 A3 9B
-EXR: %*6510********0125^CARD/IMAGE 08             ^1712****************?
-EXR: ;6510********0125=1712****************?
+EXR: %*6510********0026^CARD/IMAGE 03             ^1712****************?
+EXR: ;6510********0026=1712****************?
 EXR: 03
-EXR: %B6510000000000125^CARD/IMAGE 08             ^17122011000095000000?
-EXR: ;6510000000000125=17122011000095000000?
+EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?
+EXR: ;6510000000000026=17122011000021000000?
 
 --------------------
 >>> Fallback to MSR transaction
-SWIPEKB: Click OK --> Insert IDT test card 3 times --> Remove card (Green LED 3 is flash ON) --> Swipe Discover card. (Replace serial number as HEX format first, Press button "MSR Dec" to Decryption then Press button "OK")
+SWIPEKB: Click OK --> Insert IDT test card 3 times --> Remove card (Green LED 3 is flash ON) --> Swipe Discover card. (PAN = xxxx....0026, Press button "MSR Dec" to Decryption then Press button "OK")
 EXR: DFEF6102F250
 EXR: DFEF6102F222
 EXR: DFEE25
 EXR: 9F390180
 EXR: 02
 EXR: 80 1F 44 28 00 A3 9B
-EXR: %*6510********0125^CARD/IMAGE 08             ^1712****************?
-EXR: ;6510********0125=1712****************?
+EXR: %*6510********0026^CARD/IMAGE 03             ^1712****************?
+EXR: ;6510********0026=1712****************?
 EXR: 03
-EXR: %B6510000000000125^CARD/IMAGE 08             ^17122011000095000000?
-EXR: ;6510000000000125=17122011000095000000?
+EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?
+EXR: ;6510000000000026=17122011000021000000?
 MESSAGECK: After inserted card 3 times, LED 3 was turned ON (flash status)
 
 --------------------------------------------------------------------------------

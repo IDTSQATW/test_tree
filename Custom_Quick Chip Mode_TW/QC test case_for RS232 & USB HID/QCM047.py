@@ -49,8 +49,16 @@ if (Result):
 	DL.Check_RXResponse("18 00 00 00")	
 	time.sleep(0.2)
 #-----------------------------------------------------------------
+CARD_NAMES = ["Mifare Classic", "Mifare DESFire", "Mifare Ultralight", "Mifare Ultralight C",
+              "Mifare DESFire Virtual", "Felica", "Mifare PlusX", "Broadcom NFC tag 1"]
+current_card = ""
+
 if (Result):
     for i in range (1, 9):
+        current_card = CARD_NAMES[i - 1]
+        # Section header in the log, so each card's output is easy to find
+        DL.SetWindowText("black", "")
+        DL.SetWindowText("black", "==================== [" + str(i) + "/8] " + current_card + " ====================")
         if i == 1:
             DL.ShowMessageBox("", "Tap Mifare Classic card (UID = any) --> Click OK")
         if i == 2:
@@ -81,62 +89,64 @@ if (Result):
               
         if i == 1:#Mifare Classic card
             if(-1 != strCardData.find('DF EC 0F 09 05 04 00 08 04')):
-                DL.SetWindowText("blue", "PASS")
+                DL.SetWindowText("blue", "[" + current_card + "] DFEC0F PASS")
             else:
-                DL.SetWindowText("red", "FAIL")
+                DL.SetWindowText("red", "[" + current_card + "] DFEC0F FAIL")
                 DL.fails=DL.fails+1
                 
         if i == 2:#Mifare DESFire card
             if(-1 != strCardData.find('DF EC 0F 11 01 44 03 20 07 04 9B 4C FA 22 2A 80 75 77 81 02 80')):
-                DL.SetWindowText("blue", "PASS")
+                DL.SetWindowText("blue", "[" + current_card + "] DFEC0F PASS")
             else:
-                DL.SetWindowText("red", "FAIL")
+                DL.SetWindowText("red", "[" + current_card + "] DFEC0F FAIL")
                 DL.fails=DL.fails+1
                 
         if i == 3:#Mifare Ultralight card
             if(-1 != strCardData.find('DF EC 0F 0C 02 44 00 00 07 04 C2 78 9A 63 1E 80')):
-                DL.SetWindowText("blue", "PASS")
+                DL.SetWindowText("blue", "[" + current_card + "] DFEC0F PASS")
             else:
-                DL.SetWindowText("red", "FAIL")
+                DL.SetWindowText("red", "[" + current_card + "] DFEC0F FAIL")
                 DL.fails=DL.fails+1
                 
         if i == 4:#Mifare Ultralight C card
             if(-1 != strCardData.find('DF EC 0F 0C 02 44 00 00 07 04 2B 6E 9A 67 34 80')):
-                DL.SetWindowText("blue", "PASS")
+                DL.SetWindowText("blue", "[" + current_card + "] DFEC0F PASS")
             else:
-                DL.SetWindowText("red", "FAIL")
+                DL.SetWindowText("red", "[" + current_card + "] DFEC0F FAIL")
                 DL.fails=DL.fails+1
                 
         if i == 5:#Mifare DESFire Virtual card
             if(-1 != strCardData.find('DF EC 0F 17 03 6F 12 85 10 14 02 0C 11 22 33 44 55 66 77 00 00 61 41 A9 5D 90 00')):
-                DL.SetWindowText("blue", "PASS")
+                DL.SetWindowText("blue", "[" + current_card + "] DFEC0F PASS")
             else:
-                DL.SetWindowText("red", "FAIL")
+                DL.SetWindowText("red", "[" + current_card + "] DFEC0F FAIL")
                 DL.fails=DL.fails+1
                 
         if i == 6:#Felica card 
             if(-1 != strCardData.find('DF EC 0F 13 04 FF FF 01 2E 30 D3 47 18 85 7B 00 F1 00 00 00 01 43 00')):
-                DL.SetWindowText("blue", "PASS")
+                DL.SetWindowText("blue", "[" + current_card + "] DFEC0F PASS")
             else:
-                DL.SetWindowText("red", "FAIL")
+                DL.SetWindowText("red", "[" + current_card + "] DFEC0F FAIL")
                 DL.fails=DL.fails+1
-                
+
+            # Ask the operator to remove the Felica card before PT off
+            DL.ShowMessageBox("", "Remove the Felica card from the reader --> Click OK")
             DL.SetWindowText("black", "*** PT off")
             DL.SendIOCommand("IDG", "2C FB", 3000, 1) 
             time.sleep(0.5)
                 
         if i == 7:#Mifare Plus 
             if(-1 != strCardData.find('DF EC 0F 17 06 44 00 20 07 04 33 3F E2 08 5D 80 75 77 80 02 C1 05 2F 2F 01 BC D6')):
-                DL.SetWindowText("blue", "PASS")
+                DL.SetWindowText("blue", "[" + current_card + "] DFEC0F PASS")
             else:
-                DL.SetWindowText("red", "FAIL")
+                DL.SetWindowText("red", "[" + current_card + "] DFEC0F FAIL")
                 DL.fails=DL.fails+1
                 
         if i == 8:#Broadcom NFC tag
             if(-1 != strCardData.find('DF EC 0F 09 00 00 0C 00 04 6B E3 D3 00')):
-                DL.SetWindowText("blue", "PASS")
+                DL.SetWindowText("blue", "[" + current_card + "] DFEC0F PASS")
             else:
-                DL.SetWindowText("red", "FAIL")
+                DL.SetWindowText("red", "[" + current_card + "] DFEC0F FAIL")
                 DL.fails=DL.fails+1
 else:
     DL.fails=DL.fails+1

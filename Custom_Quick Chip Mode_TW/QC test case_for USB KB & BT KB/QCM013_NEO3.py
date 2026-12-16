@@ -129,11 +129,26 @@ for j in range (1, 3):
         strCardData2 = DL.ReadKeyBoardCardData(15000)
         if(-1 != strCardData2.find('DFEE25')):
             if(-1 != strCardData2.find('9F390180')):
-                if(-1 != strCardData2.find('DFEE236A%B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?;6510000000000026=17122011000021000000?')):
-                    DL.SetWindowText("blue", "PASS")
-                else:
-                    DL.SetWindowText("red", "DFEE23 FAIL")
+                # Check tag DFEE23 without its length byte; check each track separately
+                # (each track is followed by its LRC character, so the two tracks are not adjacent)
+                dfee23_pos = strCardData2.find('DFEE23')
+                dfee23_data = strCardData2[dfee23_pos:] if dfee23_pos != -1 else ""
+                dfee23_tracks = [
+                    ('%B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?', "DFEE23 Track 1"),
+                    (';6510000000000026=17122011000021000000?', "DFEE23 Track 2"),
+                ]
+                if dfee23_pos == -1:
+                    DL.SetWindowText("red", "DFEE23 not found FAIL")
                     DL.fails=DL.fails+1
+                else:
+                    dfee23_ok = True
+                    for track, label in dfee23_tracks:
+                        if -1 == dfee23_data.find(track):
+                            DL.SetWindowText("red", label + " FAIL")
+                            DL.fails=DL.fails+1
+                            dfee23_ok = False
+                    if dfee23_ok:
+                        DL.SetWindowText("blue", "DFEE23 PASS")
             else:
                 DL.SetWindowText("red", "9F39 FAIL")
                 DL.fails=DL.fails+1

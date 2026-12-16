@@ -75,7 +75,8 @@ EXR: DFEC18
 --------------------
 >>> Fallback to CT transaction (default: disable)
 SWIPEKB: Click OK -> Swipe Discover card (PAN = xxxx....0026).
-EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?;6510000000000026=17122011000021000000?
+EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?
+EXR: ;6510000000000026=17122011000021000000?
 
 --------------------
 >>> Fallback to MSR transaction (default: can retry ICC card 3 times)
@@ -84,7 +85,9 @@ EXR: DFEF6102F250
 EXR: DFEF6102F222
 EXR: DF EE 25 02 0007
 EXR: 9F 39 01 80
-EXR: DFEE236A%B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?;6510000000000026=17122011000021000000?
+EXR: DFEE23
+EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?
+EXR: ;6510000000000026=17122011000021000000?
 MESSAGECK: After inserted card, LED 3 was turned ON (flash status)
 
 --------------------------------------------------------------------------------
@@ -153,7 +156,8 @@ EXR: DFEC18
 --------------------
 >>> Fallback to CT transaction (default: disable)
 SWIPEKB: Click OK -> Swipe Discover card (PAN = xxxx....0026).
-EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?;6510000000000026=17122011000021000000?
+EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?
+EXR: ;6510000000000026=17122011000021000000?
 
 --------------------
 >>> Fallback to MSR transaction (default: can retry ICC card 3 times)
@@ -162,7 +166,9 @@ EXR: DFEF6102F250
 EXR: DFEF6102F222
 EXR: DF EE 25 02 0007
 EXR: 9F 39 01 80
-EXR: DFEE236A%B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?;6510000000000026=17122011000021000000?
+EXR: DFEE23
+EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?
+EXR: ;6510000000000026=17122011000021000000?
 MESSAGECK: After inserted card, LED 3 was turned ON (flash status)
 
 --------------------------------------------------------------------------------
@@ -287,7 +293,8 @@ EXR: DFEC18
 --------------------
 >>> Fallback to CT transaction (default: disable)
 SWIPEKB: Click OK -> Swipe Discover card (PAN = xxxx....0026).
-EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?;6510000000000026=17122011000021000000?
+EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?
+EXR: ;6510000000000026=17122011000021000000?
 
 --------------------
 >>> Fallback to MSR transaction (default: can retry ICC card 3 times)
@@ -296,7 +303,9 @@ EXR: DFEF6102F250
 EXR: DFEF6102F222
 EXR: DF EE 25 02 0007
 EXR: 9F 39 01 80
-EXR: DFEE236A%B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?;6510000000000026=17122011000021000000?
+EXR: DFEE23
+EXR: %B6510000000000026^CARD/IMAGE 03             ^17122011000021000000?
+EXR: ;6510000000000026=17122011000021000000?
 MESSAGECK: After inserted card, LED 3 was turned ON (flash status)
 
 --------------------------------------------------------------------------------

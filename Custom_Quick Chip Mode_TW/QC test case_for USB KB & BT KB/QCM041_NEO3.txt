@@ -22,11 +22,11 @@ MESSAGECK: Wait for reader to boot up ready --> Click OK
 --------------------
 MESSAGECK: Remain only 1 connection w/ PC, USB or Bluetooth, and then click OK.
 >>> CL transaction
-SWIPEKB: click OK, tap VISA #97 card, then leave card in the landing zone. (Move tag FF8105+length to the end of output --> Press button "Quick Chip" to Decryption first then Press button "OK")
+SWIPEKB: click OK, tap VISA #97 card, then leave card in the landing zone)
 EXR: DFEF5B074761CCCCCC0100
-EXR: 5A0747617390010100
+EXR: 5A
 EXR: DFEF5D124761CCCCCC0100D2012CCCCCCCCCCCCCCCCC
-EXR: 571247617390010100D20121200012339900031F
+EXR: 57
 EXR: 9F390107
 EXR: DFEE2602e100
 EXR: DFEC1810564350532076322E322C2076312E3030

@@ -73,32 +73,54 @@ def ct_data_analysis(strCardData):
 		    
     return dec57, dec5A
 #---------------------------------------------------------Define main test, use subroutine
-def read_card():
-    if (Result):       
+fail_log = []   # collect failed steps and items, shown in the final summary
+
+def show_header(text):
+    # Section header in the log, so each step is easy to find
+    DL.SetWindowText("black", "")
+    DL.SetWindowText("black", "==================== " + text + " ====================")
+
+def check_fail(items, label):
+    # Count one failed item and remember its name for the summary
+    DL.fails += 1
+    DL.SetWindowText("red", label + ": FAIL")
+    items.append(label)
+
+def read_card(round_name):
+    if (Result):
         DL.SetWindowText("red", "/// Must remain only 1 connection w/ PC, RS232 or USB")
         for i in range (1, 4):
+            step_items = []   # failed items of this step
+            if i == 1:
+                step_name = "T=0 card (CT)"
+            if i == 2:
+                step_name = "Discover card swipe (Fallback to CT)"
+            if i == 3:
+                step_name = "Fallback to MSR (insert MSR card x3 + swipe Discover card)"
+            show_header("[" + round_name + "] Step " + str(i) + "/3: " + step_name)
+
             if i == 1:
                 DL.ShowMessageBox("Notice", "Insert T=0 card --> (read over, remove card) --> Click OK")
             if i == 2:
                 DL.ShowMessageBox("Notice", "Swipe Discover card (PAN = xxxx....0026) --> Click OK")
             if i == 3:
+                DL.SetWindowText("black", "--- Insert MSR card: 1st time ---")
                 DL.ShowMessageBox("Notice", "Insert MSR card: the 1st time (remove card) --> Click OK")
-                
+
             strCardData = DL.GetResponse()
             DL.SetWindowText("blue", strCardData)
-            
+
             target_patterns = [
                 '56 69 56 4F 74 65 63 68 32 00 02',]
             if all(pattern in strCardData for pattern in target_patterns):
                 DL.SetWindowText("GREEN", "Format PASS")
             else:
-                DL.SetWindowText("red", "Format FAIL")
-                DL.fails=DL.fails+1
-                
+                check_fail(step_items, "Format")
+
             if i == 1:#T=0 card
                 # call function: ct_data_analysis(strCardData)
                 dec57, dec5A = ct_data_analysis(strCardData)
-                
+
                 target_patterns1 = [
                     'DF EE 26 02 E4 01',
                     'DF EE 25 02 00 03',
@@ -143,12 +165,12 @@ def read_card():
                     'DF EF 57',
                     'DF EC 18',
                     'DF EE 30 01 01',]
-                if all(pattern in strCardData for pattern in target_patterns1):
+                missing = [p for p in target_patterns1 if p not in strCardData]
+                if not missing:
                     DL.SetWindowText("GREEN", "Tags PASS")
                 else:
-                    DL.SetWindowText("red", "Tags FAIL")
-                    DL.fails = DL.fails + 1
-                    
+                    check_fail(step_items, "Tags (missing: " + ", ".join(missing) + ")")
+
                 expect57_Pdata = "57 11 47 61 73 90 01 01 00 10 D2 01 22 01 01 23 45 67 89"
                 expect5A_Pdata = "5A 08 47 61 73 90 01 01 00 10"
                 tracks = [
@@ -157,29 +179,28 @@ def read_card():
                 ]
                 for mask, card, label in tracks:
                     if not DL.Check_StringAB(mask, card):
-                        DL.fails += 1
-                        DL.SetWindowText("red", label + ": FAIL")
-                    
+                        check_fail(step_items, label)
+
             if i == 2:#Discover card (PAN = xxxx....0026)
                 # call function: msr_data_analysis(strCardData)
                 Track1_CardData, Track2_CardData, Track3_CardData, TRK1DecryptData, TRK2DecryptData, TRK3DecryptData = msr_data_analysis(strCardData)
-                
+
                 target_patterns1 = [
-                    'DF EE 25 02 00 11', 
+                    'DF EE 25 02 00 11',
                     'DF EE 23',
-                    '80 1F 44 28 00 A3 9B',
+                    '80 5F 44 28 00 A3 9B 02 16 00',
                     '9F 39 01 90',
                     'FF EE 01 05 DF EE 30 01 0C',
-                    'DF EE 26 02 E8 00',
+                    'DF EE 26 02 EC 01',
                     '9F 02 06 00 00 00 00 04 44',
                     '9A 03',
                     '9F 21 03',]
-                if all(pattern in strCardData for pattern in target_patterns1):
+                missing = [p for p in target_patterns1 if p not in strCardData]
+                if not missing:
                     DL.SetWindowText("GREEN", "Tags PASS")
                 else:
-                    DL.SetWindowText("red", "Tags FAIL")
-                    DL.fails=DL.fails+1
-                    
+                    check_fail(step_items, "Tags (missing: " + ", ".join(missing) + ")")
+
                 TR1maskdata = "%*6510********0026^CARD/IMAGE 03             ^1712****************?*"
                 TR2maskdata = ";6510********0026=1712****************?*"
                 TR1plaintextdata = "2542363531303030303030303030303032365E434152442F494D414745203033202020202020202020202020205E31373132323031313030303032313030303030303F25"
@@ -191,91 +212,94 @@ def read_card():
                     (TR2plaintextdata, TRK2DecryptData, "TR2plaintextdata"),]
                 for mask, card, label in tracks:
                     if not DL.Check_StringAB(mask, card):
-                        DL.fails += 1
-                        DL.SetWindowText("red", label + ": FAIL")
-            
+                        check_fail(step_items, label)
+
             if i == 3:#Fallback to MSR transaction, Discover card (PAN = xxxx....0026)
                 target_patterns1 = [
                     '56 69 56 4F 74 65 63 68 32 00 02',
                     'DF EF 61 02 F2 50',]
                 if all(pattern in strCardData for pattern in target_patterns1):
-                    DL.SetWindowText("GREEN", "Format PASS")
+                    DL.SetWindowText("GREEN", "1st insert: DFEF61 F2 50 PASS")
                 else:
-                    DL.SetWindowText("red", "Format FAIL")
-                    DL.fails=DL.fails+1
-                
+                    check_fail(step_items, "1st insert: DFEF61 F2 50")
+
+                DL.SetWindowText("black", "--- Insert MSR card: 2nd time ---")
                 DL.ShowMessageBox("Notice", "Insert MSR card: the 2nd time (remove card) --> Click OK")
-                
+
                 strCardData = DL.GetResponse()
                 DL.SetWindowText("blue", strCardData)
-                
+
                 target_patterns1 = [
                     '56 69 56 4F 74 65 63 68 32 00 02',
                     'DF EF 61 02 F2 50',]
                 if all(pattern in strCardData for pattern in target_patterns1):
-                    DL.SetWindowText("GREEN", "Format PASS")
+                    DL.SetWindowText("GREEN", "2nd insert: DFEF61 F2 50 PASS")
                 else:
-                    DL.SetWindowText("red", "Format FAIL")
-                    DL.fails=DL.fails+1
-                    
+                    check_fail(step_items, "2nd insert: DFEF61 F2 50")
+
+                DL.SetWindowText("black", "--- Insert MSR card: 3rd time ---")
                 DL.ShowMessageBox("Notice", "Insert MSR card: the 3rd time (remove card) --> Click OK")
-                
+
                 strCardData = DL.GetResponse()
                 DL.SetWindowText("blue", strCardData)
-                
+
                 target_patterns1 = [
                     '56 69 56 4F 74 65 63 68 32 00 02',
                     'DF EF 61 02 F2 22',]
                 if all(pattern in strCardData for pattern in target_patterns1):
-                    DL.SetWindowText("GREEN", "Format PASS")
+                    DL.SetWindowText("GREEN", "3rd insert: DFEF61 F2 22 PASS")
                 else:
-                    DL.SetWindowText("red", "Format FAIL")
-                    DL.fails=DL.fails+1
-                
+                    check_fail(step_items, "3rd insert: DFEF61 F2 22")
+
+                DL.SetWindowText("black", "--- Swipe Discover card (fallback to MSR) ---")
                 DL.ShowMessageBox("Notice", "Swipe Discover card (PAN = xxxx....0026) --> Click OK")
-                
+
                 strCardData = DL.GetResponse()
                 DL.SetWindowText("blue", strCardData)
-                
+
                 # call function: msr_data_analysis(strCardData)
                 Track1_CardData, Track2_CardData, Track3_CardData, TRK1DecryptData, TRK2DecryptData, TRK3DecryptData = msr_data_analysis(strCardData)
-                
+
                 target_patterns1 = [
-                    'DF EE 25 02 00 07', 
+                    'DF EE 25 02 00 07',
                     'DF EE 23',
-                    '80 1F 44 28 00 A3 9B',
+                    '80 5F 44 28 00 A3 9B 02 16 00',
                     '9F 39 01 80',
                     'FF EE 01 05 DF EE 30 01 0C',
-                    'DF EE 26 02 E8 00',
+                    'DF EE 26 02 EC 01',
                     '9F 02 06 00 00 00 00 04 44',
                     '9A 03',
                     '9F 21 03']
-                if all(pattern in strCardData for pattern in target_patterns1):
-                    DL.SetWindowText("GREEN", "Tags PASS")
+                missing = [p for p in target_patterns1 if p not in strCardData]
+                if not missing:
+                    DL.SetWindowText("GREEN", "Swipe: Tags PASS")
                     ledcheck = DL.ShowMessageBox("LED", "When fall back to MSR reader, green LED 4 was turned FLASH ON?", 0)
-                    if ledcheck == 0: 
-                        DL.SetWindowText("red", "LED behavior FAIL")
-                        DL.fails=DL.fails+1
+                    if ledcheck == 0:
+                        check_fail(step_items, "LED behavior")
                 else:
-                    DL.SetWindowText("red", "Tags FAIL")
-                    DL.fails=DL.fails+1
-                        
+                    check_fail(step_items, "Swipe: Tags (missing: " + ", ".join(missing) + ")")
+
                 TR1maskdata = "%*6510********0026^CARD/IMAGE 03             ^1712****************?*"
                 TR2maskdata = ";6510********0026=1712****************?*"
                 TR1plaintextdata = "2542363531303030303030303030303032365E434152442F494D414745203033202020202020202020202020205E31373132323031313030303032313030303030303F25"
                 TR2plaintextdata = "3B363531303030303030303030303032363D31373132323031313030303032313030303030303F3B"
                 tracks = [
-                    (TR1maskdata, Track1_CardData, "TR1maskdata"),
-                    (TR2maskdata, Track2_CardData, "TR2maskdata"),
-                    (TR1plaintextdata, TRK1DecryptData, "TR1plaintextdata"),
-                    (TR2plaintextdata, TRK2DecryptData, "TR2plaintextdata"),]
+                    (TR1maskdata, Track1_CardData, "Swipe: TR1maskdata"),
+                    (TR2maskdata, Track2_CardData, "Swipe: TR2maskdata"),
+                    (TR1plaintextdata, TRK1DecryptData, "Swipe: TR1plaintextdata"),
+                    (TR2plaintextdata, TRK2DecryptData, "Swipe: TR2plaintextdata"),]
                 for mask, card, label in tracks:
                     if not DL.Check_StringAB(mask, card):
-                        DL.fails += 1
-                        DL.SetWindowText("red", label + ": FAIL")
+                        check_fail(step_items, label)
+
+            # Any failure in this step goes into the summary
+            if step_items:
+                fail_log.append("[" + round_name + "] Step " + str(i) + " " + step_name + ": " + ", ".join(step_items))
     else:
         DL.fails=DL.fails+1
+        fail_log.append("[" + round_name + "] Setup commands FAIL, card test skipped")
 #---------------------------------------------------------Set 5C CT termianl data
+show_header("Round 1: 5C CT terminal data - setup")
 # Poll on demand
 if (Result):
 	DL.SetWindowText("black", "*** Poll on demand")
@@ -328,8 +352,9 @@ if (Result):
 	Result = DL.Check_RXResponse("18 00 00 00")	
 	time.sleep(0.2)
 #---------------------------------------------------------Start main test
-read_card()
+read_card("5C")
 #---------------------------------------------------------Set 4C CT termianl data
+show_header("Round 2: 4C CT terminal data - setup")
 # Poll on demand
 if (Result):
 	DL.SetWindowText("black", "*** Poll on demand")
@@ -363,11 +388,14 @@ if (Result):
 	DL.Check_RXResponse("18 00 00 00")	
 	time.sleep(0.2)
 #---------------------------------------------------------Start main test
-read_card()
+read_card("4C")
 #---------------------------------------------------------Change to default
 
 #-----------------------------------------------------------------
 if(0 < (DL.fails + DL.warnings)):
-	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))
+	fail_detail = ""
+	if fail_log:
+		fail_detail = "\r\n Failed items:\r\n  " + "\r\n  ".join(fail_log)
+	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails) + fail_detail)
 else:
 	DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0" )

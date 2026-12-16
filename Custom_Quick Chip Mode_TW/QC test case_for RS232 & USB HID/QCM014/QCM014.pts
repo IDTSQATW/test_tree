@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-40367
+48724
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -59,6 +59,13 @@ end if
 end sub
 
 sub settags()
+if result <> 0 then 
+   dl.resetreceivecounter
+   dl.addcomment vbcrlf
+   DL.AddComment "--- Set CT ICS Identification = 5C"
+   DL.SendSequence "Set CT ICS Identification = 5C"
+   result = DL.WaitForSequence("60 00", 1, 1000)
+end if
 if result <> 0 then 
    dl.resetreceivecounter
    dl.addcomment vbcrlf

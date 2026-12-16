@@ -18,7 +18,7 @@ if (Result):
 	DL.SetWindowText("black", "*** QuickChip mode (02)")
 	DL.SendIOCommand("IDG", "01 01 02", 3000, 1) 
 	DL.Check_RXResponse("01 00 00 00")	
-	time.sleep(6)
+	time.sleep(1)
     
 # 18-01 to let NGAT to reconnect
 if (Result):

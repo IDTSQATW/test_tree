@@ -12,12 +12,41 @@ strKey ='FEDCBA9876543210F1F1F1F1F1F1F1F1'
 
 # Objective: to verify 2 tags DFEF5A & DFEF59 in terminal data.
 
+fail_log = []   # collect failed tests, shown in the final summary
+
+def missing_text(patterns, data, forbidden=None):
+    # Describe what is missing (or present but not allowed) in the response, for the summary
+    parts = [p for p in patterns if p not in data]
+    msg = ""
+    if parts:
+        msg = "missing: " + ", ".join(parts)
+    if forbidden and forbidden in data:
+        msg += ("; " if msg else "") + "should not appear: " + forbidden
+    return msg
+
+POLL_RETRIES = 2   # extra tries when Poll on demand gets no response
+
+def poll_on_demand():
+    # Send Poll on demand (01 01 01). If the reader does not answer,
+    # ping it (18 01) so NGAT reconnects, wait, then send it again.
+    for attempt in range(POLL_RETRIES + 1):
+        if attempt > 0:
+            DL.SetWindowText("black", "*** Poll on demand: no response, ping the reader and retry (" + str(attempt) + "/" + str(POLL_RETRIES) + ")")
+            DL.SendIOCommand("IDG", "1801", 3000, 1)
+            DL.Check_RXResponse("18 00 00 00")
+            time.sleep(2)
+        DL.SetWindowText("black", "*** Poll on demand")
+        DL.SendIOCommand("IDG", "01 01 01", 3000, 1)
+        if DL.Check_RXResponse("01 00 00 00"):
+            if attempt > 0:
+                DL.SetWindowText("black", "Poll on demand OK after " + str(attempt) + " retry")
+            return True
+    return False
+
 #-----------------------------------------------------------------Set CT terminal data = 5C w/ tag DFEF59.
 # Poll on demand
 if (Result):
-	DL.SetWindowText("black", "*** Poll on demand")
-	DL.SendIOCommand("IDG", "01 01 01", 3000, 1) 
-	Result = DL.Check_RXResponse("01 00 00 00")	
+	Result = poll_on_demand()
 	time.sleep(10)
 
 # Set CT terminal data = 5C w/ tag DFEF59.
@@ -63,13 +92,13 @@ if (Result):
         DL.SetWindowText("GREEN", "Data PASS")
     else:
         DL.SetWindowText("red", "Data FAIL")
+        detail = missing_text(required_patterns, strCardData, forbidden_pattern)
+        fail_log.append("[Test 1: DFEF59 (CT)] Data FAIL" + (" (" + detail + ")" if detail else ""))
         DL.fails = DL.fails + 1
 #-----------------------------------------------------------------Set CT terminal data = 5C w/ tag DFEF5A.
 # Poll on demand
 if (Result):
-	DL.SetWindowText("black", "*** Poll on demand")
-	DL.SendIOCommand("IDG", "01 01 01", 3000, 1) 
-	Result = DL.Check_RXResponse("01 00 00 00")	
+	Result = poll_on_demand()
 	time.sleep(10)
 
 # Set CT terminal data = 5C w/ tag DFEF5A.
@@ -107,6 +136,8 @@ if (Result):
         DL.SetWindowText("GREEN", "Data PASS")
     else:
         DL.SetWindowText("red", "Data FAIL")
+        detail = missing_text(target_patterns, strCardData)
+        fail_log.append("[Test 2: DFEF5A = 57/5A/9F39 (CT)] Data FAIL" + (" (" + detail + ")" if detail else ""))
         DL.fails=DL.fails+1
 
     rxcheck = DL.ShowMessageBox("", "Data output list meet tag DFEF5A -- DFEE25/ 57/ 5A/ 9F39/ DFEE26/ DFEF57 only (& DFEF4C/ DFEF4D are controlled by DFEF4B)?", 0)
@@ -114,13 +145,12 @@ if (Result):
         DL.SetWindowText("Green", "PASS")
     else:
         DL.SetWindowText("red", "FAIL")
+        fail_log.append("[Test 2: DFEF5A = 57/5A/9F39 (CT)] Operator check FAIL: output list does not meet DFEF5A")
         DL.fails=DL.fails+1
 #-----------------------------------------------------------------Set tags DFED20/ DFED21/ DFED22
 # Poll on demand
 if (Result):
-	DL.SetWindowText("black", "*** Poll on demand")
-	DL.SendIOCommand("IDG", "01 01 01", 3000, 1) 
-	Result = DL.Check_RXResponse("01 00 00 00")	
+	Result = poll_on_demand()
 	time.sleep(10)
     
 # Set tags DFED20/ DFED21/ DFED22
@@ -167,6 +197,8 @@ if (Result):
         DL.SetWindowText("GREEN", "Data PASS")
     else:
         DL.SetWindowText("red", "Data FAIL")
+        detail = missing_text(target_patterns, strCardData)
+        fail_log.append("[Test 3: DFEF5A = DFED20/21/22 (CT)] Data FAIL" + (" (" + detail + ")" if detail else ""))
         DL.fails=DL.fails+1
         
     # for JIRA#CS-3869
@@ -181,13 +213,13 @@ if (Result):
         DL.SetWindowText("GREEN", "Data PASS")
     else:
         DL.SetWindowText("red", "Data FAIL")
+        detail = missing_text(target_patterns, strCardData)
+        fail_log.append("[Test 3: DFEF5A = DFED20/21/22 (CL, CS-3869)] Data FAIL" + (" (" + detail + ")" if detail else ""))
         DL.fails=DL.fails+1
 #-----------------------------------------------------------------Set CT terminal data = 5C w/ tag 9F53.
 # Poll on demand
 if (Result):
-	DL.SetWindowText("black", "*** Poll on demand")
-	DL.SendIOCommand("IDG", "01 01 01", 3000, 1) 
-	Result = DL.Check_RXResponse("01 00 00 00")	
+	Result = poll_on_demand()
 	time.sleep(11)
     
 # Set CT terminal data = 5C w/ tag 9F53.
@@ -228,13 +260,13 @@ if (Result):
         DL.SetWindowText("GREEN", "Data PASS")
     else:
         DL.SetWindowText("red", "Data FAIL")
+        detail = missing_text(target_patterns, strCardData)
+        fail_log.append("[Test 4: 9F53 = 50 (CT)] Data FAIL" + (" (" + detail + ")" if detail else ""))
         DL.fails=DL.fails+1
 #-----------------------------------------------------------------Set CT terminal data = 5C w/ tag 9F53.
 # Poll on demand
 if (Result):
-	DL.SetWindowText("black", "*** Poll on demand")
-	DL.SendIOCommand("IDG", "01 01 01", 3000, 1) 
-	Result = DL.Check_RXResponse("01 00 00 00")	
+	Result = poll_on_demand()
 	time.sleep(10)
 
 # Set CT terminal data = 5C w/ tag 9F53.
@@ -269,13 +301,13 @@ if (Result):
         DL.SetWindowText("GREEN", "Data PASS")
     else:
         DL.SetWindowText("red", "Data FAIL")
+        detail = missing_text(target_patterns, strCardData)
+        fail_log.append("[Test 5: 9F53 = 52 via DFEF5A (CT)] Data FAIL" + (" (" + detail + ")" if detail else ""))
         DL.fails=DL.fails+1
 #/////////////////////////////////////////////////////////////////////////// Return to default setting
 # Poll on demand
 if (Result):
-	DL.SetWindowText("black", "*** Poll on demand")
-	DL.SendIOCommand("IDG", "01 01 01", 3000, 1) 
-	Result = DL.Check_RXResponse("01 00 00 00")	
+	Result = poll_on_demand()
 	time.sleep(10)
 
 # Set transaction interface = ALL.
@@ -297,7 +329,15 @@ if (Result):
 	DL.Check_RXResponse("01 00 00 00")	
 	time.sleep(1)
 
+# A reader setting command failed: the remaining tests were skipped
+if not Result:
+	DL.fails += 1
+	fail_log.append("[Setup] Poll on demand FAIL (no response after " + str(POLL_RETRIES) + " retries), remaining tests skipped")
+
 if(0 < (DL.fails + DL.warnings)):
-	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))
+	fail_detail = ""
+	if fail_log:
+		fail_detail = "\r\n Failed items:\r\n  " + "\r\n  ".join(fail_log)
+	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails) + fail_detail)
 else:
 	DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0" )

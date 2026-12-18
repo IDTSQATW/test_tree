@@ -82,6 +82,17 @@ m = 0
 
 
 DL.AddComment "TEST CASE: " & ProjectName & vbCrLf
+
+' This test must run on an SRED reader: No = FAIL and stop (all test steps are skipped)
+sredcheck = msgbox("Is the reader under test an SRED reader?", vbyesno, "SRED check")
+If sredcheck = 7 Then
+  result = 0
+  DL.AddComment "***** FAIL ***** Reader is not an SRED reader, test stopped"
+  DL.AddComment "This test requires an SRED reader. Please use an SRED reader and run the test again." & vbCrLf
+Else
+  DL.AddComment "Reader under test: SRED reader (confirmed by operator)" & vbCrLf
+End If
+
 If authn Then '""
 
 '------------------------------------------------------------

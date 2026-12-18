@@ -366,8 +366,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -574,9 +572,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -597,6 +595,37 @@ P3 = EMPTY
 P4 = EMPTY
 prompt2 = EMPTY
 readercheck = EMPTY
+
+# ---------------- failed tag list ----------------
+PHASE_NAME = {
+    1: "Set parameter",
+    2: "Get parameter after set",
+    3: "Get parameter after reboot",
+    4: "Get parameter after 04-09 default",
+}
+FAILED_TAGS = {1: [], 2: [], 3: [], 4: []}
+
+def fail_tag(phase, tag):
+    """One tag failed: show it in red and remember it for the summary"""
+    FAILED_TAGS[phase].append(tag)
+    DL.SetWindowText("Red", "***** FAIL ***** [" + PHASE_NAME[phase] + "] tag " + tag)
+
+def show_phase_fails(phase):
+    """Red line with the failed tags of one phase"""
+    tags = FAILED_TAGS[phase]
+    if tags:
+        DL.SetWindowText("Red", "FAIL items (" + PHASE_NAME[phase] + ") = " + str(len(tags)) + ": " + ", ".join(tags))
+
+def show_all_fails():
+    """Final summary: every failed tag, per phase"""
+    total = sum(len(v) for v in FAILED_TAGS.values())
+    if total == 0:
+        log("FAIL tags: none")
+        return
+    DL.SetWindowText("Red", "========== FAIL tags (" + str(total) + ") ==========")
+    for ph in (1, 2, 3, 4):
+        if FAILED_TAGS[ph]:
+            DL.SetWindowText("Red", PHASE_NAME[ph] + ": " + ", ".join(FAILED_TAGS[ph]))
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: SGP006")
@@ -620,7 +649,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 4E")
         pause(200)
         reset()
         log("\r\n")
@@ -630,7 +659,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 02")
         pause(200)
         reset()
         log("\r\n")
@@ -640,7 +669,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 03")
         pause(200)
         reset()
         log("\r\n")
@@ -650,7 +679,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 33")
         pause(200)
         reset()
         log("\r\n")
@@ -660,7 +689,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 40")
         pause(200)
         reset()
         log("\r\n")
@@ -670,7 +699,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 1A")
         pause(200)
         reset()
         log("\r\n")
@@ -680,7 +709,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 1B")
         pause(200)
         reset()
         log("\r\n")
@@ -690,7 +719,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 35")
         pause(200)
         reset()
         log("\r\n")
@@ -700,7 +729,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "5F 2A")
         pause(200)
         reset()
         log("\r\n")
@@ -710,7 +739,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9C")
         pause(200)
         reset()
         log("\r\n")
@@ -723,7 +752,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF FC")
         pause(200)
         reset()
         log("\r\n")
@@ -736,7 +765,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF FD")
         pause(200)
         reset()
         log("\r\n")
@@ -749,7 +778,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF FE")
         pause(200)
         reset()
         log("\r\n")
@@ -762,7 +791,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF FF")
         pause(200)
         reset()
         log("\r\n")
@@ -793,7 +822,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF FB")
         pause(200)
         reset()
         log("\r\n")
@@ -806,7 +835,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF FA")
         pause(200)
         reset()
         log("\r\n")
@@ -819,7 +848,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF F9")
         pause(200)
         reset()
         log("\r\n")
@@ -832,7 +861,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF F8")
         pause(200)
         reset()
         log("\r\n")
@@ -850,7 +879,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF F7")
         pause(200)
         reset()
         log("\r\n")
@@ -863,7 +892,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF F5")
         pause(200)
         reset()
         log("\r\n")
@@ -876,7 +905,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF F4")
         pause(200)
         reset()
         log("\r\n")
@@ -886,7 +915,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 66")
         pause(200)
         reset()
         log("\r\n")
@@ -899,7 +928,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF F2")
         pause(200)
         reset()
         log("\r\n")
@@ -912,7 +941,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF F1")
         pause(200)
         reset()
         log("\r\n")
@@ -925,7 +954,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF F3")
         pause(200)
         reset()
         log("\r\n")
@@ -938,7 +967,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "FF F0")
         pause(200)
         reset()
         log("\r\n")
@@ -951,7 +980,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "DF 63")
         pause(200)
         reset()
         log("\r\n")
@@ -964,7 +993,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "DF 64")
         pause(200)
         reset()
         log("\r\n")
@@ -977,7 +1006,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "DF 65")
         pause(200)
         reset()
         log("\r\n")
@@ -990,7 +1019,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "DF 66")
         pause(200)
         reset()
         log("\r\n")
@@ -1000,7 +1029,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "5F 36")
         pause(200)
         reset()
         log("\r\n")
@@ -1010,7 +1039,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 09")
         pause(200)
         reset()
         log("\r\n")
@@ -1020,7 +1049,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 15")
         pause(200)
         reset()
         log("\r\n")
@@ -1030,7 +1059,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 53")
         pause(200)
         reset()
         log("\r\n")
@@ -1040,7 +1069,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "9F 6D")
         pause(200)
         reset()
         log("\r\n")
@@ -1053,7 +1082,7 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "DF 28")
         pause(200)
         reset()
         log("\r\n")
@@ -1066,13 +1095,13 @@ try:
         if vb_eq(result, 0):
             P1 = vb_add(P1, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(1, "DF 29")
     if vb_eq(P1, 0):
         result = 1
     else:
         result = 1
         log("\r\n")
-        log(cat("FAIL items (change value of config) = ", P1))
+        show_phase_fails(1)
     if vb_ne(result, 0):
         log("\r\n")
         log("===================================== Get parameter")
@@ -1088,70 +1117,70 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 4E")
         else:
             log("--- 9f 4e: PASS")
         result = wait("9f 02 Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 02")
         else:
             log("--- 9f 02: PASS")
         result = wait("9f 03 Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 03")
         else:
             log("--- 9f 03: PASS")
         result = wait("9f 33 Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 33")
         else:
             log("--- 9f 33: PASS")
         result = wait("9f 40 Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 40")
         else:
             log("--- 9f 40: PASS")
         result = wait("9f 1a Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 1A")
         else:
             log("--- 9f 1a: PASS")
         result = wait("9f 1b Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 1B")
         else:
             log("--- 9f 1b: PASS")
         result = wait("9f 35 Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 35")
         else:
             log("--- 9f 35: PASS")
         result = wait("5f 2a Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "5F 2A")
         else:
             log("--- 5f 2a: PASS")
         result = wait("9c Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9C")
         else:
             log("--- 9c: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1161,7 +1190,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF FC")
         else:
             log("--- ff fc: PSSS")
         if vb_ne(readerType, "NEO2"):
@@ -1171,7 +1200,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF FD")
         else:
             log("--- ff fd: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1181,7 +1210,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF FE")
         else:
             log("--- ff fe: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1191,7 +1220,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF FF")
         else:
             log("--- ff ff: PASS")
         if vb_eq(fffb, 2):
@@ -1214,7 +1243,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF FB")
         else:
             log("--- ff fb: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1224,7 +1253,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF FA")
         else:
             log("--- ff fa: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1234,7 +1263,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF F9")
         else:
             log("--- ff f9: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1244,7 +1273,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF F8")
         else:
             log("--- ff f8: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1257,7 +1286,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF F7")
         else:
             log("--- ff f7: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1267,7 +1296,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF F5")
         else:
             log("--- ff f5: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1277,14 +1306,14 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF F4")
         else:
             log("--- ff f4: PASS")
         result = wait("9f 66 Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 66")
         else:
             log("--- 9f 66: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1294,7 +1323,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF F2")
         else:
             log("--- ff f2: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1304,7 +1333,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF F1")
         else:
             log("--- ff f1: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1314,7 +1343,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF F3")
         else:
             log("--- ff f3: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1324,7 +1353,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "FF F0")
         else:
             log("--- ff f0: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1334,7 +1363,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "DF 63")
         else:
             log("--- df 63: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1344,7 +1373,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "DF 64")
         else:
             log("--- df 64: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1354,7 +1383,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "DF 65")
         else:
             log("--- df 65: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1364,42 +1393,42 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "DF 66")
         else:
             log("--- df 66: PASS")
         result = wait("5f 36 Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "5F 36")
         else:
             log("--- 5f 36: PASS")
         result = wait("9f 09 Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 09")
         else:
             log("--- 9f 09: PASS")
         result = wait("9f 15 Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 15")
         else:
             log("--- 9f 15: PASS")
         result = wait("9f 53 Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 53")
         else:
             log("--- 9f 53: PASS")
         result = wait("9f 6d Response", 1, 3000)
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "9F 6D")
         else:
             log("--- 9f 6d: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1409,7 +1438,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "DF 28")
         else:
             log("--- df 28: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1419,7 +1448,7 @@ try:
         if vb_eq(result, 0):
             P2 = vb_add(P2, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(2, "DF 29")
         else:
             log("--- df 29: PASS")
     if vb_eq(P2, 0):
@@ -1427,7 +1456,7 @@ try:
     else:
         result = 1
         log("\r\n")
-        log(cat("FAIL items (check value of config after changed) = ", P2))
+        show_phase_fails(2)
     if vb_ne(result, 0):
         prompt2 = "Power cycle the reader by manually. After rebooting Press OK."
         result = msgbox(prompt2, 0, "Test")
@@ -1447,70 +1476,70 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 4E")
         else:
             log("--- 9f 4e: PASS")
         result = wait("9f 02 Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 02")
         else:
             log("--- 9f 02: PASS")
         result = wait("9f 03 Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 03")
         else:
             log("--- 9f 03: PASS")
         result = wait("9f 33 Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 33")
         else:
             log("--- 9f 33: PASS")
         result = wait("9f 40 Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 40")
         else:
             log("--- 9f 40: PASS")
         result = wait("9f 1a Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 1A")
         else:
             log("--- 9f 1a: PASS")
         result = wait("9f 1b Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 1B")
         else:
             log("--- 9f 1b: PASS")
         result = wait("9f 35 Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 35")
         else:
             log("--- 9f 35: PASS")
         result = wait("5f 2a Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "5F 2A")
         else:
             log("--- 5f 2a: PSSS")
         result = wait("9c Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9C")
         else:
             log("--- 9c: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1520,7 +1549,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF FC")
         else:
             log("--- ff fc: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1530,7 +1559,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF FD")
         else:
             log("--- ff fd: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1540,7 +1569,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF FE")
         else:
             log("--- ff fe: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1550,7 +1579,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF FF")
         else:
             log("--- ff ff: PASS")
         if vb_eq(fffb, 2):
@@ -1571,7 +1600,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF FB")
         else:
             log("--- ff fb: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1581,7 +1610,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF FA")
         else:
             log("--- ff fa: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1591,7 +1620,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF F9")
         else:
             log("--- ff f9: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1601,7 +1630,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF F8")
         else:
             log("--- ff f8: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1614,7 +1643,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF F7")
         else:
             log("--- ff f7: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1624,7 +1653,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF F5")
         else:
             log("--- ff f5: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1634,14 +1663,14 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF F4")
         else:
             log("--- ff f4: PASS")
         result = wait("9f 66 Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 66")
         else:
             log("--- 9f 66: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1651,7 +1680,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF F2")
         else:
             log("--- ff f2: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1661,7 +1690,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF F1")
         else:
             log("--- ff f1: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1671,7 +1700,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF F3")
         else:
             log("--- ff f3: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1681,7 +1710,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "FF F0")
         else:
             log("--- ff f0: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1691,7 +1720,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "DF 63")
         else:
             log("--- df 63: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1701,7 +1730,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "DF 64")
         else:
             log("--- df 64: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1711,7 +1740,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "DF 65")
         else:
             log("--- df 65: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1721,42 +1750,42 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "DF 66")
         else:
             log("--- df 66: PASS")
         result = wait("5f 36 Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "5F 36")
         else:
             log("--- 5f 36: PASS")
         result = wait("9f 09 Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 09")
         else:
             log("--- 9f 09: PASS")
         result = wait("9f 15 Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 15")
         else:
             log("--- 9f 15: PASS")
         result = wait("9f 53 Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 53")
         else:
             log("--- 9f 53: PASS")
         result = wait("9f 6d Response", 1, 3000)
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "9F 6D")
         else:
             log("--- 9f 6d: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1766,7 +1795,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "DF 28")
         else:
             log("--- df 28: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1776,7 +1805,7 @@ try:
         if vb_eq(result, 0):
             P3 = vb_add(P3, 1)
             log("\r\n")
-            log("**FAIL**")
+            fail_tag(3, "DF 29")
         else:
             log("--- df 29: PASS")
     if vb_eq(P3, 0):
@@ -1784,7 +1813,7 @@ try:
     else:
         result = 1
         log("\r\n")
-        log(cat("FAIL items (check value of config after reboot) = ", P3))
+        show_phase_fails(3)
     if vb_ne(result, 0):
         log("\r\n")
         log("======== 04-09 set config as default, get parameter")
@@ -1807,14 +1836,14 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- 9f 4e Default: **FAIL**")
+            fail_tag(4, "9F 4E")
         else:
             log("--- 9f 4e Default >>> As spec's definition, 04-09 did not modify this tag.: PASS")
         result = wait("9f 02 Default Response", 1, 3000)
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- 9f 02 Default: **FAIL**")
+            fail_tag(4, "9F 02")
         else:
             log("--- 9f 02 Default: PASS")
         if vb_eq(readercheck, 7):
@@ -1822,7 +1851,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 9f 03 Default: **FAIL**")
+                fail_tag(4, "9F 03")
             else:
                 log("--- 9f 03 Default: PASS")
         if vb_eq(readercheck, 7):
@@ -1832,7 +1861,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 9f 33 Default: **FAIL**")
+                fail_tag(4, "9F 33")
             else:
                 log("--- 9f 33 Default: PASS")
         if vb_eq(readercheck, 7):
@@ -1840,7 +1869,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 9f 40 Default: **FAIL**")
+                fail_tag(4, "9F 40")
             else:
                 log("--- 9f 40 Default: PASS")
         if vb_eq(readercheck, 7):
@@ -1848,7 +1877,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 9f 1a Default: **FAIL**")
+                fail_tag(4, "9F 1A")
             else:
                 log("--- 9f 1a Default: PASS")
         if vb_eq(readercheck, 7):
@@ -1858,7 +1887,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 9f 1b Default: **FAIL**")
+                fail_tag(4, "9F 1B")
             else:
                 log("--- 9f 1b Default: PASS")
         if vb_eq(readercheck, 7):
@@ -1868,7 +1897,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 9f 35 Default: **FAIL**")
+                fail_tag(4, "9F 35")
             else:
                 log("--- 9f 35 Default: PASS")
         if vb_eq(readercheck, 7):
@@ -1876,14 +1905,14 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 5f 2a Default: **FAIL**")
+                fail_tag(4, "5F 2A")
             else:
                 log("--- 5f 2a Default: PASS")
         result = wait("9c Default Response", 1, 3000)
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- 9c Default: **FAIL**")
+            fail_tag(4, "9C")
         else:
             log("--- 9c Default: PASS")
         if vb_eq(readercheck, 7):
@@ -1896,7 +1925,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- ff fc Default: **FAIL**")
+                fail_tag(4, "FF FC")
             else:
                 log("--- ff fc Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1909,7 +1938,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff fd Default: **FAIL**")
+            fail_tag(4, "FF FD")
         else:
             log("--- ff fd Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1922,7 +1951,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff fe Default: **FAIL**")
+            fail_tag(4, "FF FE")
         else:
             log("--- ff fe Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1935,7 +1964,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff ff Default: **FAIL**")
+            fail_tag(4, "FF FF")
         else:
             log("--- ff ff Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1945,7 +1974,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff fb Default: **FAIL**")
+            fail_tag(4, "FF FB")
         else:
             log("--- ff fb Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1955,7 +1984,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff fa Default: **FAIL**")
+            fail_tag(4, "FF FA")
         else:
             log("--- ff fa Default >>> As spec's definition, 04-09 did not modify this tag.: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1965,7 +1994,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff f9 Default: **FAIL**")
+            fail_tag(4, "FF F9")
         else:
             log("--- ff f9 Default >>> As spec's definition, 04-09 did not modify this tag.: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1975,7 +2004,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff f8 Default: **FAIL**")
+            fail_tag(4, "FF F8")
         else:
             log("--- ff f8 Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -1988,7 +2017,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff f7 Default: **FAIL**")
+            fail_tag(4, "FF F7")
         else:
             log("--- ff f7 Default >>> As spec's definition, 04-09 did not modify this tag.: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -2003,7 +2032,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff f5 Default: **FAIL**")
+            fail_tag(4, "FF F5")
         else:
             log("--- ff f5 Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -2016,7 +2045,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff f4 Default: **FAIL**")
+            fail_tag(4, "FF F4")
         else:
             log("--- ff f4 Default: PASS")
         if vb_eq(readercheck, 7):
@@ -2027,7 +2056,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 9f 66 Default: **FAIL**")
+                fail_tag(4, "9F 66")
             else:
                 log("--- 9f 66 Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -2037,7 +2066,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff f2 Default: **FAIL**")
+            fail_tag(4, "FF F2")
         else:
             log("--- ff f2 Default >>> As spec's definition, 04-09 did not modify this tag.: PASS")
         if vb_eq(readercheck, 7):
@@ -2048,7 +2077,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- ff f1 Default: **FAIL**")
+                fail_tag(4, "FF F1")
             else:
                 log("--- ff f1 Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -2058,7 +2087,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- ff f3 Default: **FAIL**")
+            fail_tag(4, "FF F3")
         else:
             log("--- ff f3 Default >>> As spec's definition, 04-09 did not modify this tag.: PASS")
         if vb_eq(readercheck, 7):
@@ -2071,7 +2100,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- ff f0 Default: **FAIL**")
+                fail_tag(4, "FF F0")
             else:
                 log("--- ff f0 Default: PASS")
         if vb_eq(readercheck, 7):
@@ -2084,7 +2113,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- df 63 Default: **FAIL**")
+                fail_tag(4, "DF 63")
             else:
                 log("--- df 63 Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -2096,7 +2125,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- df 64 Default: **FAIL**")
+            fail_tag(4, "DF 64")
         else:
             log("--- df 64 Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -2111,7 +2140,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- df 65 Default: **FAIL**")
+            fail_tag(4, "DF 65")
         else:
             log("--- df 65 Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -2126,7 +2155,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- df 66 Default: **FAIL**")
+            fail_tag(4, "DF 66")
         else:
             log("--- df 66 Default: PASS")
         if vb_eq(readercheck, 7):
@@ -2134,7 +2163,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 5f 36 Default: **FAIL**")
+                fail_tag(4, "5F 36")
             else:
                 log("--- 5f 36 Default: PASS")
         if vb_eq(readercheck, 7):
@@ -2142,7 +2171,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 9f 09 Default: **FAIL**")
+                fail_tag(4, "9F 09")
             else:
                 log("--- 9f 09 Default: PASS")
         if vb_eq(readercheck, 7):
@@ -2150,14 +2179,14 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 9f 15 Default: **FAIL**")
+                fail_tag(4, "9F 15")
             else:
                 log("--- 9f 15 Default: PASS")
         result = wait("9f 53 Response", 1, 3000)
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- 9f 53 Default: **FAIL**")
+            fail_tag(4, "9F 53")
         else:
             log("--- 9f 53 Default >>> As spec's definition, 04-09 did not modify this tag.: PASS")
         if vb_eq(readercheck, 7):
@@ -2165,7 +2194,7 @@ try:
             if vb_eq(result, 0):
                 P4 = vb_add(P4, 1)
                 log("\r\n")
-                log("--- 9f 6d Default: **FAIL**")
+                fail_tag(4, "9F 6D")
             else:
                 log("--- 9f 6d Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -2175,7 +2204,7 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- df 28 Default: **FAIL**")
+            fail_tag(4, "DF 28")
         else:
             log("--- df 28 Default: PASS")
         if vb_ne(readerType, "NEO2"):
@@ -2185,21 +2214,23 @@ try:
         if vb_eq(result, 0):
             P4 = vb_add(P4, 1)
             log("\r\n")
-            log("--- df 29 Default: **FAIL**")
+            fail_tag(4, "DF 29")
         else:
             log("--- df 29 Default: PASS")
     else:
         P4 = 1
+        fail_tag(4, "Default NVM (04-09)")
     if vb_eq(P4, 0):
         result = 1
     else:
         log("\r\n")
-        log(cat("FAIL items (check value of config after reset) = ", P4))
+        show_phase_fails(4)
     if truthy(vb_or(vb_or(vb_or(vb_ne(P1, 0), vb_ne(P2, 0)), vb_ne(P3, 0)), vb_ne(P4, 0))):
         result = 0
     else:
         result = 1
     log("\r\n")
+    show_all_fails()
     PrintMyResult(result)
 except SystemExit:
     pass

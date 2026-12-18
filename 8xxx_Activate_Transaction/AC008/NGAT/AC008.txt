@@ -1,0 +1,6 @@
+TID:Activate Transaction
+CMD:02 01 0A
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+

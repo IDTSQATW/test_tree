@@ -1,0 +1,6 @@
+TID:USA Tech F9 (Clear display)
+CMD:F9 F9 F9
+EXR:
+TIMEOUT:500
+PROTOCOL:RAWIDG
+

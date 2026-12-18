@@ -1,0 +1,5 @@
+TID:Get Firmware Subsystem Suite
+CMD:09 04
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG

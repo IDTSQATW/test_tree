@@ -9,6 +9,9 @@ PAN=''
 strKey = '0123456789ABCDEFFEDCBA9876543210'
 
 MIN_TIMEOUT = 1000
+# 2C-02 (Poll For Token) response time limit. Spec: "If you get 131 ms around with 2C-02,
+# that is supposed to be expected." (Docklight used 125 ms)
+POLL_2C02_LIMIT_MS = 131
 # Docklight send sequences:  name -> (TID in ADPT005.txt, command body, original frame)
 SEQ = {
     ">>>>> Set PT mode ON >>>>>>>>>>>>>>>": (">>>>> Set PT mode ON >>>>>>>>>>>>>>>", "2C 01 01", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 01 1D 19"),
@@ -196,8 +199,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -306,6 +307,29 @@ def _match(resp, pat):
         else: rx += re.escape(tk) + " ?"
     return re.search(rx, resp + " ") is not None
 
+# TIMEOUT of each TID, copied from ADPT005.txt (used when SendCommand fails)
+TID_TIMEOUT = {
+    '>>>>> Set PT mode ON >>>>>>>>>>>>>>>': 2000,
+    'Step 2. Poll for token': 1000,
+    'Step 3. GetVersion 1': 1000,
+    'Step 4. GetVersion 2': 1000,
+    'Step 5. GetVersion 3': 1000,
+    'Step 6. Select default AID': 1000,
+    'Step 7. Auth 1 Get RandA': 1000,
+    'Step 8. Authenticate': 1000,
+    'Step 9. Select APP 000000': 1000,
+    'Step 10. Create App 000111 with KeySetting 0F and 01 Key': 1000,
+    '*** Get List of APP': 5000,
+    'Step 11. Select APP 000111': 1000,
+    'Step 12. Create a Plain Text with ID 01, size 100000': 1000,
+    '*** Get File ID.': 5000,
+    'Step 13. Write Data AA AA BB BB CC CC DD DD AA AA BB BB CC CC DD DD': 1000,
+    'Step 14. Read file 01, no offset , no size': 1000,
+    'End of Transaction(Select Application(0x5A))': 5000,
+    '2C-FB': 5000,
+    '>>>>> Set PT mode OFF >>>>>>>>>>>>>>>': 10000,
+}
+
 def send(name, param=None, fmt=None, tmo=None):
     """DL.SendSequence replacement: runs the TID of the .txt file"""
     key = None
@@ -338,14 +362,34 @@ def send(name, param=None, fmt=None, tmo=None):
         try: DL_OnSend()
         except Exception as e: warn("DL_OnSend: " + str(e))
     t0 = _now_ms()
+    used_io = (body != tmpl)
     if body != tmpl:
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
+        try:
+            ok = DL.SendCommand(tid)
+        except Exception as e:
+            used_io = True
+            # NGAT sometimes cannot run a TID that IS in the .txt ("not found" / null
+            # reference error): send the same command directly instead
+            DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "): command sent directly")
+            t0 = _now_ms()
+            DL.SendIOCommand("IDG", body, TID_TIMEOUT.get(tid, 5000), 1)
+            ok = len(_resp_list()) > 0
     ms = _now_ms() - t0
+    # Use NGAT's own TX -> RX time (the "Time Spent" in the log). The stopwatch above also
+    # counts NGAT's work after the RX (logging etc., ~20 ms). 0 is a valid value: NGAT
+    # prints "Time Spent:0MS" when the reply comes in < 1 ms. Keep the stopwatch value
+    # only if NGAT gives no usable time.
+    try:
+        ns = int(DL.nSpentTime)
+        if ok and not used_io and 0 <= ns <= ms:   # NGAT time is only known for SendCommand
+            ms = ns
+    except Exception:
+        pass
     rsp = _resp_list()
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
@@ -411,9 +455,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -443,7 +487,7 @@ try:
         log("\r\n")
         log("--- Poll for token")
         send("Step 2. Poll for token", tmo=125)
-        result = wait("poll token resp (NEO2)", 1, 125)
+        result = wait("poll token resp (NEO2)", 1, POLL_2C02_LIMIT_MS)
         if vb_eq(result, 0):
             log("=> FAIL! check RX or RX respond time...")
     if vb_ne(result, 0):

@@ -1,0 +1,30 @@
+TID:18-01 Ping
+CMD:18 01
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+
+TID:Enter Low Power Mode (F0-03) sleep(Standby) = 0001
+CMD:F0 03 00 01
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+
+TID:Enter Low Power Mode (F0-03) stop(Sleep) = 0101
+CMD:F0 03 01 01
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+
+TID:Enter Low Power Mode (F0-03) sleep(Standby) = 0000
+CMD:F0 03 00 00
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+
+TID:Enter Low Power Mode (F0-03) stop(Sleep) = 0100
+CMD:F0 03 01 00
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+

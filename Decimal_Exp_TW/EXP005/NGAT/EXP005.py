@@ -192,8 +192,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -203,6 +201,10 @@ def msgbox(text, flags=0, title=""):
     return 1 if ok else 2
 
 def inputbox(prompt, title="", default=""):
+    if vb_str(title).strip().upper().startswith("ENTER (Y / Y / N / N)"):
+        # Y/N question: show an OK/Cancel box instead of a text box (OK = Y, Cancel = N)
+        r = DL.ShowMessageBox("", vb_str(prompt), 0)
+        return "Y" if r == 1 else "N"
     try:
         import clr
         clr.AddReference("Microsoft.VisualBasic")
@@ -400,9 +402,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -446,14 +448,14 @@ try:
         send(" Transaction Country Code Pounds", tmo=10000)
         result = wait("Config Change", 1, 10000)
     if vb_ne(result, 0):
-        ans = msgbox("Click OK, verify that \xa2G10.00 is displayed on LCD and then tap ViVOwallet card", 0)
+        ans = msgbox("Click OK, verify that \xa310.00 is displayed on LCD and then tap ViVOwallet card", 0)
         reset()
         log("\r\n")
-        log("--- Activate Transaction: \xa2G10.00")
+        log("--- Activate Transaction: \xa310.00")
         send(" Activate Transaction", tmo=10000)
         result = wait("Activate Response", 1, 10000)
     if vb_ne(result, 0):
-        prompt1 = cat(prompt1, "Did you see \xa2G10.00 on the display")
+        prompt1 = cat(prompt1, "Did you see \xa310.00 on the display")
         confirm1 = inputbox(prompt1, "Enter (Y / y / N / n)", "Y / N")
         result = (vb_or(vb_eq(confirm1, "y"), vb_eq(confirm1, "Y")))
     log("\r\n")

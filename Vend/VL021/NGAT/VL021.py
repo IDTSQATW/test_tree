@@ -17,7 +17,8 @@ SEQ = {
     "Set LED Pattern 1 ONCE": ("Set LED Pattern 1 ONCE", "F0 F7 00 80 00 1F C0 00 1F E0 00 7F 60 00 7F 20 00 7F E0 00 1F", "56 69 56 4F 74 65 63 68 32 00 F0 F7 00 13 00 80 00 1F C0 00 1F E0 00 7F 60 00 7F 20 00 7F E0 00 1F 51 FC"),
     "Set LED Pattern 2 REPEAT": ("Set LED Pattern 2 REPEAT", "F0 F7 01 80 02 1F C0 02 1F E0 02 1F 60 02 1F 20 02 1F F0 02 7F", "56 69 56 4F 74 65 63 68 32 00 F0 F7 00 13 01 80 02 1F C0 02 1F E0 02 1F 60 02 1F 20 02 1F F0 02 7F A6 76"),
     "Set LED Pattern 3 REPEAT": ("Set LED Pattern 3 REPEAT", "F0 F7 01 80 00 0F C0 00 0F E0 00 0F 60 00 0F 20 00 0F 00 00 1F F0 00 7F 00 00 1F", "56 69 56 4F 74 65 63 68 32 00 F0 F7 00 19 01 80 00 0F C0 00 0F E0 00 0F 60 00 0F 20 00 0F 00 00 1F F0 00 7F 00 00 1F 08 62"),
-    "Set Both Lines LCD Display": ("Set Both Lines LCD Display (2)", "F0 FC 20 20 20 20 20 57 65 6C 63 6F 6D 65 20 20 20 20", "56 69 56 4F 74 65 63 68 32 00 F0 FC 00 10 20 20 20 20 20 57 65 6C 63 6F 6D 65 20 20 20 20 00 00"),
+    # Docklight sends the FIRST sequence named "Set Both Lines LCD Display" (.ptp has two with this name)
+    "Set Both Lines LCD Display": ("Set Both Lines LCD Display", "F0 FC 54 68 69 73 20 69 73 20 61 20 74 65 73 74 2E 2E 54 68 69 73 20 69 73 20 6E 65 77 21 3F 21", "56 69 56 4F 74 65 63 68 32 00 F0 FC 00 1E 54 68 69 73 20 69 73 20 61 20 74 65 73 74 2E 2E 54 68 69 73 20 69 73 20 6E 65 77 21 3F 21 00 00"),
     "Clear Vend Display": ("Clear Vend Display", "F0 F9", "56 69 56 4F 74 65 63 68 32 00 F0 F9 00 00 69 86"),
     "Activate Transaction": ("Activate Transaction", "02 01 3C 9F 02 06 00 00 00 00 99 01 9A 03 07 11 21", "56 69 56 4F 74 65 63 68 32 00 02 01 00 0F 3C 9F 02 06 00 00 00 00 99 01 9A 03 07 11 21 61 F4"),
     "ViVOtech UI": ("ViVOtech UI", "04 00 FF F8 01 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 04 FF F8 01 00 88 02"),
@@ -186,8 +187,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -197,6 +196,10 @@ def msgbox(text, flags=0, title=""):
     return 1 if ok else 2
 
 def inputbox(prompt, title="", default=""):
+    if vb_str(title).strip().upper().startswith("ENTER (Y / Y / N / N)"):
+        # Y/N question: show an OK/Cancel box instead of a text box (OK = Y, Cancel = N)
+        r = DL.ShowMessageBox("", vb_str(prompt), 0)
+        return "Y" if r == 1 else "N"
     try:
         import clr
         clr.AddReference("Microsoft.VisualBasic")
@@ -394,9 +397,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 

@@ -184,8 +184,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -270,6 +268,10 @@ def _param_bytes(param, fmt):
     return ["%02X" % ord(c) for c in p]
 
 def _resp_list():
+    # Read every response slot. After "Get Response Failed" NGAT keeps listening and can
+    # store a late response in slot 1 while slot 0 stays empty (USAT013 02-01 + tap):
+    # do not stop at the first empty slot. Empty slots are kept as "" so the index of each
+    # response still matches NGAT's index (Check_RXResponse).
     out = []
     for i in range(10):
         try:
@@ -277,8 +279,11 @@ def _resp_list():
         except Exception:
             break
         if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
+            out.append("")
+        else:
+            out.append(" ".join(vb_str(r).upper().split()))
+    while out and out[-1] == "":
+        out.pop()
     return out
 
 def _bytes(r):
@@ -293,6 +298,29 @@ def _match(resp, pat):
         elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
         else: rx += re.escape(tk) + " ?"
     return re.search(rx, resp + " ") is not None
+
+# TIMEOUT of each TID, copied from USAT015.txt
+TID_TIMEOUT = {
+    '04-F0': 5000,
+    'Poll on demand': 3000,
+    'Burst OFF mode': 5000,
+    'Burst OFF mode (NEO2)': 3000,
+    '02-01 10 sec timeout': 12500,
+    '02-40 10 sec timeout': 12500,
+    '02-01 NO timeout': 60000,
+    '02-40 NO timeout': 60000,
+    '05-01 cancel trancation': 5000,
+}
+
+def _reconnect():
+    """Close and reopen the reader connection after a send error"""
+    DL.SetWindowText("Orange", "Reconnecting to the reader...")
+    try: DL.CloseDevice()
+    except Exception: pass
+    time.sleep(3)
+    try: DL.OpenDevice()
+    except Exception as e: DL.SetWindowText("Orange", "OpenDevice error: " + str(e))
+    time.sleep(1)
 
 def send(name, param=None, fmt=None, tmo=None):
     """DL.SendSequence replacement: runs the TID of the .txt file"""
@@ -326,13 +354,24 @@ def send(name, param=None, fmt=None, tmo=None):
         try: DL_OnSend()
         except Exception as e: warn("DL_OnSend: " + str(e))
     t0 = _now_ms()
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+    ok = False
+    # All commands go out with SendIOCommand. On the real reader, DL.SendCommand(tid) threw
+    # "Object reference not set to an instance of an object" (CRLST101, RTC300),
+    # while SendIOCommand keeps working. Timeout = the TID's TIMEOUT in the .txt.
+    if tmo is not None:
+        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT)
     else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
+        io_tmo = TID_TIMEOUT.get(tid, 10000)
+    for attempt in range(2):
+        try:
+            ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+            break
+        except Exception as e:
+            DL.SetWindowText("Orange", "Send error on [" + key + "]: " + str(e))
+            if attempt == 0:
+                _reconnect()
+            else:
+                warn("[" + key + "] could not be sent after reconnecting")
     ms = _now_ms() - t0
     rsp = _resp_list()
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
@@ -350,6 +389,33 @@ def send(name, param=None, fmt=None, tmo=None):
                 except Exception as e: warn("DL_OnReceive: " + str(e))
     return ok
 
+def no_timeout_check(name, total_ms=60000):
+    """02-xx with timeout 00: the reader must NOT respond.
+    SendIOCommand with a long timeout never returned on the real reader while the reader
+    waits for a card, so send with a 1 s timeout, then poll GetResponse for the rest."""
+    send(name, tmo=1000)
+    got = list(_last["rsp"])
+    start = _now_ms()
+    next_note = 10
+    while not got and _now_ms() - start < total_ms - 1000:
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = None
+        if r is not None and vb_str(r).strip() != "":
+            got.append(" ".join(vb_str(r).upper().split()))
+            DL.SetWindowText("Orange", "Data received: " + got[-1])
+            break
+        time.sleep(0.2)
+        el = (_now_ms() - start) // 1000 + 1
+        if el >= next_note:
+            DL.SetWindowText("Black", "  waiting ... %d s / %d s, no response from the reader" % (el, total_ms // 1000))
+            next_note += 10
+    if not got:
+        DL.SetWindowText("Green", "No response in %d s: timeout 00 did not time out (as expected)" % (total_ms // 1000))
+    _last["rsp"] = got
+    return got
+
 def wait(name, count=1, tmo=None):
     """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
     key = _find_rx(name)
@@ -362,8 +428,15 @@ def wait(name, count=1, tmo=None):
         return 0
     rsp = _last["rsp"]
     hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
-    idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
+    if not hit:
+        # nothing matching (or no response at all): do not call Check_RXResponse,
+        # it can throw on a send that got no response and stop the script
+        DL.SetWindowText("Orange", "[" + key + "] not received")
+        return 0
+    try:
+        ok = DL.Check_RXResponse(hit[0], pat, False)
+    except Exception:
+        ok = True
     if ok and len(hit) >= int(vb_num(count)):
         # response time is NOT enforced (only the data is checked)
         DL.SetWindowText("Green", "[" + key + "] received")
@@ -392,9 +465,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -453,8 +526,9 @@ try:
             reset()
             log("\r\n")
             log("--- 02-01 NO timeout")
-            send("02-01 NO timeout", tmo=30000)
-            result = wait("02 08", 1, 30000)
+            DL.SetWindowText("Blue", "NOTE: checking that timeout 00 really never times out. Do NOT tap or insert any card, just wait 60 s. The reader should NOT respond ('Get Response Failed' right after sending is expected).")
+            no_timeout_check("02-01 NO timeout", 60000)
+            result = wait("02 08", 1, 60000)
             ReverseResult(result)
             if vb_ne(result, 0):
                 uicheck = msgbox("LCD is still displaying 'Amount: $10.00' (or LED 0 is steady ON)?", 4)
@@ -481,8 +555,9 @@ try:
         reset()
         log("\r\n")
         log("--- 02-40 NO timeout")
-        send("02-40 NO timeout", tmo=30000)
-        result = wait("02 08", 1, 30000)
+        DL.SetWindowText("Blue", "NOTE: checking that timeout 00 really never times out. Do NOT tap or insert any card, just wait 60 s. The reader should NOT respond ('Get Response Failed' right after sending is expected).")
+        no_timeout_check("02-40 NO timeout", 60000)
+        result = wait("02 08", 1, 60000)
         ReverseResult(result)
         if vb_ne(result, 0):
             uicheck = msgbox("LCD is still displaying 'Amount: $10.00' (or LED 0 is steady ON)?", 4)
@@ -525,6 +600,9 @@ try:
     log("\r\n")
 except SystemExit:
     pass
+except Exception as e:
+    DL.SetWindowText("Red", "***** Script error: " + str(e))
+    result = 0
 if not truthy(result):
     fail("Final result = FAILED")
 summary()

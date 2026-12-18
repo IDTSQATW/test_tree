@@ -1,4 +1,4 @@
-Docklight Log File (HEX) - Started 2026/7/28 13:58:40.060 
+Docklight Log File (HEX) - Started 2026/12/18 10:41:06.830 
  TEST CASE: BN001
 
  --- Set POS COM PORT Settings
@@ -8,8 +8,8 @@ Docklight Log File (HEX) - Started 2026/7/28 13:58:40.060
 
  --- Bootup Notification On
 
-2026/7/28 13:58:41.750 [TX] - 56 69 56 4F 74 65 63 68 32 00 14 01 00 01 01 DA 13 
-2026/7/28 13:58:41.806 [RX] - 56 69 56 4F 74 65 63 68 32 00 14 00 00 00 B5 B1 56 50 36 33 32 38 20 46 57 20 76 31 2E 30 30 2E 31 34 33 2E 32 36 32 38 2E 54  
+2026/12/18 10:41:08.691 [TX] - 56 69 56 4F 74 65 63 68 32 00 14 01 00 01 01 DA 13 
+2026/12/18 10:41:08.705 [RX] - 56 69 56 4F 74 65 63 68 32 00 14 00 00 00 B5 B1 4E 45 4F 20 34 2E 30 20 76 32 2E 30 31  
 
  Result = PASSED
  ---------- END OF TEST ----------
@@ -19,5 +19,5 @@ Docklight Log File (HEX) - Started 2026/7/28 13:58:40.060
  MASTER RESULT = PASSED
 
 
-Docklight Log File (HEX) - Stopped 2026/7/28 13:59:00.104 
+Docklight Log File (HEX) - Stopped 2026/12/18 10:41:24.713 
 

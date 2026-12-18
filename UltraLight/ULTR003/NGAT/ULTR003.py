@@ -9,6 +9,9 @@ PAN=''
 strKey = '0123456789ABCDEFFEDCBA9876543210'
 
 MIN_TIMEOUT = 1000
+# 2C-02 (Poll For Token) response time limit. Spec: "If you get 131 ms around with 2C-02,
+# that is supposed to be expected." (Docklight used 125 ms)
+POLL_2C02_LIMIT_MS = 131
 # Docklight send sequences:  name -> (TID in ULTR003.txt, command body, original frame)
 SEQ = {
     "PT Start": ("PT Start", "2C 01 01", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 01 1D 19"),
@@ -216,8 +219,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -326,6 +327,45 @@ def _match(resp, pat):
         else: rx += re.escape(tk) + " ?"
     return re.search(rx, resp + " ") is not None
 
+# TIMEOUT of each TID, copied from ULTR003.txt (used when SendCommand fails)
+TID_TIMEOUT = {
+    'PT Start': 3000,
+    'Antenna Enable': 3000,
+    'Poll for Token (10 sec)': 11000,
+    'Antenna Disable': 5000,
+    'PT Stop': 5000,
+    'd) PT ISO APDU - SELECT PPSE': 5000,
+    'm) MiFare Read Block 0 to 5': 5000,
+    'Mifare auth - Sector 1': 5000,
+    'Multiple Mifare Auth': 5000,
+    'Mifare Auth - Sector 3': 5000,
+    'Mifare auth - Sector (INCORRECT)': 5000,
+    'm) MiFare Read Block 0 to F': 5000,
+    "n) MiFare Write Sector 0 Block 2 ('11 . . . 11')": 5000,
+    "o) MiFare Write Sector 0 Block 2 ('00 . . . 00')": 5000,
+    'Read 1 Block, starting Block #0': 5000,
+    'Read 1 Block, starting Block #1': 5000,
+    'Read 1 Block, starting Block #2': 5000,
+    'Read 1 Block, starting Block #3': 5000,
+    'Read 1 Block, starting Block #4': 5000,
+    'Read 1 Block, starting Block #5': 5000,
+    'Read 1 Block, starting Block #6': 5000,
+    'Read 1 Block, starting Block #7': 5000,
+    'Read 1 Block, starting Block #8': 5000,
+    'Read 1 Block, starting Block #9': 5000,
+    'Read 1 Block, starting Block #10': 5000,
+    'Read 1 Block, starting Block #11': 5000,
+    'Read 1 Block, starting Block #12': 5000,
+    'Read 1 Block, starting Block #13': 5000,
+    'Read 1 Block, starting Block #14': 5000,
+    'Read 1 Block, starting Block #15': 5000,
+    'Read 1 Block, starting Block #16': 5000,
+    'Read 1 Block, starting Block #17': 5000,
+    'Read 1 Block, starting Block #18': 5000,
+    'Read Block': 1000,
+    'Raw 2C 01 00': 5000,
+}
+
 def send(name, param=None, fmt=None, tmo=None):
     """DL.SendSequence replacement: runs the TID of the .txt file"""
     key = None
@@ -358,14 +398,34 @@ def send(name, param=None, fmt=None, tmo=None):
         try: DL_OnSend()
         except Exception as e: warn("DL_OnSend: " + str(e))
     t0 = _now_ms()
+    used_io = (body != tmpl)
     if body != tmpl:
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
+        try:
+            ok = DL.SendCommand(tid)
+        except Exception as e:
+            used_io = True
+            # NGAT sometimes cannot run a TID that IS in the .txt ("not found" / null
+            # reference error): send the same command directly instead
+            DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "): command sent directly")
+            t0 = _now_ms()
+            DL.SendIOCommand("IDG", body, TID_TIMEOUT.get(tid, 5000), 1)
+            ok = len(_resp_list()) > 0
     ms = _now_ms() - t0
+    # Use NGAT's own TX -> RX time (the "Time Spent" in the log). The stopwatch above also
+    # counts NGAT's work after the RX (logging etc., ~20 ms). 0 is a valid value: NGAT
+    # prints "Time Spent:0MS" when the reply comes in < 1 ms. Keep the stopwatch value
+    # only if NGAT gives no usable time.
+    try:
+        ns = int(DL.nSpentTime)
+        if ok and not used_io and 0 <= ns <= ms:   # NGAT time is only known for SendCommand
+            ms = ns
+    except Exception:
+        pass
     rsp = _resp_list()
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
@@ -431,9 +491,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -466,7 +526,7 @@ def The_Test():
     log(cat("\r\n", "Poll for Token (10 sec)", "\r\n"))
     reset()
     send("Poll for Token (10 sec)", tmo=125)
-    result = wait("Poll for Token (OK)", 1, 125)
+    result = wait("Poll for Token (OK)", 1, POLL_2C02_LIMIT_MS)
     if vb_eq(result, 0):
         log("=> FAIL! check RX or RX respond time...")
         Fail = vb_add(Fail, 1)

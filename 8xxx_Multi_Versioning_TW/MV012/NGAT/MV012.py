@@ -56,9 +56,9 @@ def summary():
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
 # ---------------- TEST BEGINS ----------------
-supportMH = (DL.ShowMessageBox("", "Does the reader support MH1903?\r\nOK = Yes, Cancel = No", 0) == 1)
-supportK81 = (DL.ShowMessageBox("", "Does the reader support K81?\r\nOK = Yes, Cancel = No", 0) == 1)
-supportRT1050 = (DL.ShowMessageBox("", "Does the reader support RT1050?\r\nOK = Yes, Cancel = No", 0) == 1)
+supportMH = (DL.ShowMessageBox("", "Does the reader support MH1903?", 0) == 1)
+supportK81 = (DL.ShowMessageBox("", "Does the reader support K81?", 0) == 1)
+supportRT1050 = (DL.ShowMessageBox("", "Does the reader support RT1050?", 0) == 1)
 
 steps = []
 if supportK81 or supportMH:

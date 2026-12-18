@@ -43,8 +43,8 @@ def summary():
 LOOP_COUNT = 10000
 LOG_SPLIT = 1000
 
-isNEO1 = (DL.ShowMessageBox("", "Is this NEO1 project?\r\nOK = Yes, Cancel = No", 0) == 1)
-isNEO234 = (DL.ShowMessageBox("", "Is this NEO2/ 3/ 4 project?\r\nOK = Yes, Cancel = No", 0) == 1)
+isNEO1 = (DL.ShowMessageBox("", "Is this NEO1 project?", 0) == 1)
+isNEO234 = (DL.ShowMessageBox("", "Is this NEO2/ 3/ 4 project?", 0) == 1)
 
 RSP_OK = HDR + " ?? 00 00 00"     # any command, status 00, no data
 if isNEO234:

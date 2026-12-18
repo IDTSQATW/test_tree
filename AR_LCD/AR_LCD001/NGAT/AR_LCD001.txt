@@ -1,0 +1,6 @@
+TID:Set display contrast min (3f)
+CMD:83 2D 00 3F
+EXR:
+TIMEOUT:6000
+PROTOCOL:IDG
+

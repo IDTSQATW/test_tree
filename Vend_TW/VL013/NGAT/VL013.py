@@ -201,8 +201,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -287,6 +285,10 @@ def _param_bytes(param, fmt):
     return ["%02X" % ord(c) for c in p]
 
 def _resp_list():
+    # Read every response slot. After "Get Response Failed" NGAT keeps listening and can
+    # store a late response in slot 1 while slot 0 stays empty (USAT013 02-01 + tap):
+    # do not stop at the first empty slot. Empty slots are kept as "" so the index of each
+    # response still matches NGAT's index (Check_RXResponse).
     out = []
     for i in range(10):
         try:
@@ -294,8 +296,11 @@ def _resp_list():
         except Exception:
             break
         if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
+            out.append("")
+        else:
+            out.append(" ".join(vb_str(r).upper().split()))
+    while out and out[-1] == "":
+        out.pop()
     return out
 
 def _bytes(r):
@@ -310,6 +315,37 @@ def _match(resp, pat):
         elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
         else: rx += re.escape(tk) + " ?"
     return re.search(rx, resp + " ") is not None
+
+# TIMEOUT of each TID, copied from VL013.txt
+TID_TIMEOUT = {
+    'Erase All Keys': 2000,
+    'Load Plaintext KPK Component (the 1st)': 2000,
+    'Load Plaintext KPK Component (the last)': 2000,
+    'Load KPK': 2000,
+    'Load DUKPT key (key index 5)': 2000,
+    '1-use AES to encrypt (C7-32)': 2000,
+    'Get account DUKPT encryption type (C7-33)': 2000,
+    'Data Encryption Enable (C7-36)': 5000,
+    'Done/Swipe Buttons 01 01': 2000,
+    '02-40': 15000,
+    'burst mode off': 5000,
+    'burst mode off (NEO2)': 2000,
+    'Poll On Demand': 2000,
+    '04-F0': 5000,
+    '04-0A': 5000,
+    'Get Data Encryption (C7-37)': 2000,
+    'C7-36 -- 03': 2000,
+}
+
+def _reconnect():
+    """Close and reopen the reader connection after a send error"""
+    DL.SetWindowText("Orange", "Reconnecting to the reader...")
+    try: DL.CloseDevice()
+    except Exception: pass
+    time.sleep(3)
+    try: DL.OpenDevice()
+    except Exception as e: DL.SetWindowText("Orange", "OpenDevice error: " + str(e))
+    time.sleep(1)
 
 def send(name, param=None, fmt=None, tmo=None):
     """DL.SendSequence replacement: runs the TID of the .txt file"""
@@ -343,13 +379,24 @@ def send(name, param=None, fmt=None, tmo=None):
         try: DL_OnSend()
         except Exception as e: warn("DL_OnSend: " + str(e))
     t0 = _now_ms()
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+    ok = False
+    # All commands go out with SendIOCommand. On the real reader, DL.SendCommand(tid) threw
+    # "Object reference not set to an instance of an object" (CRLST101, RTC300),
+    # while SendIOCommand keeps working. Timeout = the TID's TIMEOUT in the .txt.
+    if tmo is not None:
+        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT)
     else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
+        io_tmo = TID_TIMEOUT.get(tid, 10000)
+    for attempt in range(2):
+        try:
+            ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+            break
+        except Exception as e:
+            DL.SetWindowText("Orange", "Send error on [" + key + "]: " + str(e))
+            if attempt == 0:
+                _reconnect()
+            else:
+                warn("[" + key + "] could not be sent after reconnecting")
     ms = _now_ms() - t0
     rsp = _resp_list()
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
@@ -388,7 +435,116 @@ def wait(name, count=1, tmo=None):
     DL.SetWindowText("Orange", "[" + key + "] not received")
     return 0
 
+_extra = []   # data the reader sent on its own (button presses, card data), read with GetResponse
+
+def _crc_ccitt(bs):
+    c = 0xFFFF
+    for b in bs:
+        c ^= b << 8
+        for _ in range(8):
+            if c & 0x8000:
+                c = ((c << 1) ^ 0x1021) & 0xFFFF
+            else:
+                c = (c << 1) & 0xFFFF
+    return c
+
+def analyze_0240(ms=15000):
+    """Test purpose: while the Done button is pressed, the button data (02 02 5B 2F, one
+    63-byte report each) must NOT be put inside the 02-40 transaction data. Docklight log:
+    02 63 -> button reports -> 02 23 frame in one piece (CRC OK) -> more button reports.
+    Collect everything until the 02 23 frame is complete, then check:
+      - the 02 23 frame is complete, its CRC is correct and no 02 02 5B 2F is inside it
+      - button data was really received (the button was pressed during the transaction)"""
+    hdr = "56 69 56 4F 74 65 63 68 32 00 02 23".split()
+    btn = "02 02 5B 2F".split()
+    start = _now_ms()
+    k = -1
+    ln = 0
+    done_at = None
+    while True:
+        tk = " ".join(list(_last["rsp"]) + _extra).split()
+        if k < 0:
+            for j in range(len(tk) - len(hdr) + 1):
+                if tk[j:j + len(hdr)] == hdr:
+                    k = j
+                    break
+        if k >= 0 and len(tk) >= k + 14:
+            ln = int(tk[k + 12], 16) * 256 + int(tk[k + 13], 16)
+            if len(tk) >= k + 16 + ln and done_at is None:
+                done_at = _now_ms()
+        # frame complete: keep reading 1 s more to see the button data after it
+        if done_at is not None and _now_ms() - done_at >= 1000:
+            break
+        if done_at is None and _now_ms() - start >= ms:
+            break
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = None
+        if r is not None and vb_str(r).strip() != "":
+            _extra.append(" ".join(vb_str(r).upper().split()))
+        else:
+            time.sleep(0.2)
+
+    def count_btn(t):
+        return len([j for j in range(len(t) - 3) if t[j:j + 4] == btn])
+    first63 = " ".join(tk).find("56 69 56 4F 74 65 63 68 32 00 02 63") >= 0
+    DL.SetWindowText("Black", "First response 02 63: " + ("received" if first63 else "not received"))
+    if done_at is None:
+        btn_all = count_btn(tk)
+        DL.SetWindowText("Black", "Button data 02 02 5B 2F received " + str(btn_all) + " time(s)")
+        if k < 0:
+            DL.SetWindowText("Red", "***** FAIL ***** 02 23 transaction data not received in " + str(ms // 1000) + " s")
+        else:
+            DL.SetWindowText("Red", "***** FAIL ***** 02 23 transaction data incomplete (" + str(len(tk) - k - 16) + " of " + str(ln) + " data bytes)")
+        return 0
+    frame = tk[k:k + 16 + ln]
+    before = count_btn(tk[:k])
+    after = count_btn(tk[k + 16 + ln:])
+    inside = count_btn(frame)
+    DL.SetWindowText("Black", "02 23 transaction data (" + str(len(frame)) + " bytes): " + " ".join(frame))
+    DL.SetWindowText("Black", "Button data 02 02 5B 2F: before the transaction data " + str(before) + ", inside " + str(inside) + ", after " + str(after))
+    calc = _crc_ccitt([int(x, 16) for x in frame[:-2]])
+    crc_ok = ("%02X %02X" % (calc >> 8, calc & 0xFF)) == " ".join(frame[-2:])
+    if inside > 0 or not crc_ok:
+        DL.SetWindowText("Red", "***** FAIL ***** button data is inside the 02 23 transaction data (CRC " + ("OK" if crc_ok else "error") + "): the transaction data was interrupted")
+        return 0
+    if before + after == 0:
+        DL.SetWindowText("Red", "***** FAIL ***** no button data received: keep pressing the Done button while the card is tapped, then run again")
+        return 0
+    DL.SetWindowText("Green", "PASS: 02 23 transaction data is complete and correct (length and CRC OK); the button data came only before/after it")
+    return 1
+
+def wait_data(name, ms=10000):
+    """Docklight sees data the reader sends on its own (02 02 5B 2F = LEFT button,
+    02 03 4B 0E = RIGHT button, card data ...) in the same RX stream as the last response.
+    NGAT keeps it apart, so look in the last responses, then poll GetResponse for it."""
+    key = _find_rx(name)
+    if key is None:
+        warn("Receive sequence not found: [" + vb_str(name) + "]")
+        return 0
+    pat = RX[key]
+    start = _now_ms()
+    while True:
+        pool = list(_last["rsp"]) + _extra
+        if [r for r in pool if _match(r, pat)] or _match(" ".join(pool), pat):
+            DL.SetWindowText("Green", "[" + key + "] received")
+            return 1
+        if _now_ms() - start >= ms:
+            break
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = None
+        if r is not None and vb_str(r).strip() != "":
+            _extra.append(" ".join(vb_str(r).upper().split()))
+            continue
+        time.sleep(0.2)
+    DL.SetWindowText("Red", "***** FAIL ***** [" + key + "] " + pat[:24] + " not received in " + str(ms // 1000) + " s")
+    return 0
+
 def reset(*a):
+    del _extra[:]
     return None
 
 def rx_peek(pos, fmt=None):
@@ -409,9 +565,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -545,17 +701,18 @@ try:
     _t1_step = vb_num(1)
     while (vb_num(i) <= _t1_end) if _t1_step >= 0 else (vb_num(i) >= _t1_end):
         if vb_ne(result, 0):
-            msgbox("Click OK --> KEEP pressing Done button + tapping MasterCard paypass card", 0)
+            msgbox("Click OK --> KEEP pressing the Done button and, while pressing it, tap the MasterCard PayPass card. Keep pressing until the transaction ends.", 0)
             reset()
             log("\r\n")
             log("--- 02-40")
-            send("02-40", tmo=15000)
-            result = wait("02 23", 1, 15000)
-            pause(2000)
-            if vb_ne(result, 0):
-                usercheck = msgbox("Does 4 bytes button data insert into cmd 02-40 RX? (4 bytes was displayed in the middle of RX that cause user can not parse data)", 4)
-                if vb_eq(usercheck, 6):
-                    result = 0
+            # send with a 1 s timeout: the reader is busy with button data and the transaction;
+            # a long wait got stuck. Everything after it is read with GetResponse.
+            DL.SetWindowText("Blue", "NOTE: the RX right below can be button data (02 02 5B 2F) or the first response 02 63; the 02 23 transaction data is collected and checked next")
+            send("02-40", tmo=1000)
+            # Docklight: wait 02 23, then ask 'Does 4 bytes button data insert into cmd 02-40 RX?'
+            # here the script checks the transaction data itself
+            result = analyze_0240(15000)
+            pause(1000)
         i = vb_num(i) + _t1_step
     if truthy(vb_or(vb_eq(readerType, "GR"), vb_eq(readerType, "NEO1"))):
         send("04-F0")

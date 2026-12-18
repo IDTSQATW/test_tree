@@ -131,7 +131,9 @@ def vb_instr(a, b, c=None):
     if c is None: return vb_str(a).find(vb_str(b)) + 1
     return vb_str(b).find(vb_str(c), int(vb_num(a)) - 1) + 1
 def vb_replace(s, a, b): return vb_str(s).replace(vb_str(a), vb_str(b))
-def vb_split(s, d=" "): return vb_str(s).split(vb_str(d))
+def vb_split(s, d=" ", count=-1, compare=0):
+    # VBScript Split(expr, delimiter, count, compare); count/compare are accepted and ignored
+    return vb_str(s).split(vb_str(d))
 def vb_join(a, d=" "): return vb_str(d).join(vb_str(x) for x in a)
 def vb_isnumeric(x): return not isinstance(vb_num(x), basestring)
 def vb_rnd(*a):
@@ -178,8 +180,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -288,6 +288,16 @@ def _match(resp, pat):
         else: rx += re.escape(tk) + " ?"
     return re.search(rx, resp + " ") is not None
 
+def _reconnect():
+    """Close and reopen the reader connection after a send error"""
+    DL.SetWindowText("Orange", "Reconnecting to the reader...")
+    try: DL.CloseDevice()
+    except Exception: pass
+    time.sleep(3)
+    try: DL.OpenDevice()
+    except Exception as e: DL.SetWindowText("Orange", "OpenDevice error: " + str(e))
+    time.sleep(1)
+
 def send(name, param=None, fmt=None, tmo=None):
     """DL.SendSequence replacement: runs the TID of the .txt file"""
     key = None
@@ -320,13 +330,23 @@ def send(name, param=None, fmt=None, tmo=None):
         try: DL_OnSend()
         except Exception as e: warn("DL_OnSend: " + str(e))
     t0 = _now_ms()
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
-    else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
+    ok = False
+    for attempt in range(2):
+        try:
+            # All commands go out with SendIOCommand: on the real reader, DL.SendCommand(tid)
+            # threw "Object reference not set" for 25-06 after the reboot, while
+            # SendIOCommand kept working. 1 response expected.
+            io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
+            ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+            break
+        except Exception as e:
+            # NGAT raises an error when the reader connection is lost (e.g. reader rebooting):
+            # log it, reconnect and retry once instead of stopping the script
+            DL.SetWindowText("Orange", "Send [" + key + "] error: " + str(e))
+            if attempt == 0:
+                _reconnect()
+            else:
+                warn("Send [" + key + "] failed after reconnect")
     ms = _now_ms() - t0
     rsp = _resp_list()
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
@@ -386,9 +406,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -454,13 +474,23 @@ def DL_OnReceive():
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: RTC300")
+
+# This test must run on an SRED reader: OK = SRED reader, Cancel = FAIL and stop
+if DL.ShowMessageBox("", "Is the reader under test an SRED reader?", 0) != 1:
+    fail("[Setup] Reader is not an SRED reader, test stopped")
+    DL.SetWindowText("Red", "This test requires an SRED reader. Please use an SRED reader and run the test again.")
+    summary()
+    raise SystemExit()
+log("Reader under test: SRED reader (confirmed by operator)")
+
 try:
     if vb_ne(result, 0):
         reset()
         log(cat("\r\n", "--- 25-06 Get RTC Date and Time"))
         send("25-06 Get RTC Date and Time", tmo=10000)
         result = wait("25-06 resp", 1, 10000)
-        log(cat("\r\n", "Target Self-Check time (H/M) = ", CheckTime))
+        # Shown in red with markers so the operator can note down the target time
+        DL.SetWindowText("Red", cat(">>>>>>>>>> Target Self-Check time (H/M) = ", CheckTime, " <<<<<<<<<<"))
     if vb_ne(result, 0):
         reset()
         log(cat("\r\n", "\r\n", "--- 25-07 Set 24-hr Self-Check Time ", "(", CheckTime, ")"))

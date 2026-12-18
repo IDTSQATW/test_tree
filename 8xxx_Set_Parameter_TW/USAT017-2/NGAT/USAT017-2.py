@@ -218,8 +218,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -426,9 +424,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -445,6 +443,7 @@ a = EMPTY
 at = EMPTY
 cardtype = EMPTY
 enccheck = EMPTY
+fail_reasons = []   # why the test failed, shown in red at the end
 encstatus = EMPTY
 pollmode = EMPTY
 resultignore = EMPTY
@@ -687,6 +686,7 @@ try:
         enccheck = msgbox("Does reader has data key?", 4)
         if vb_eq(enccheck, 7):
             result = 0
+            fail_reasons.append("The test needs a reader with a data key: load the data key and run the test again")
     if vb_ne(result, 0):
         reset()
         log("\r\n")
@@ -717,6 +717,10 @@ try:
         log("--- Get Data Encryption (C7-37)")
         send("Get Data Encryption (C7-37)", tmo=3000)
         result = wait("C7-37 resp", 1, 3000)
+        if vb_eq(result, 0):
+            _b = _bytes(_last["rsp"][0]) if _last["rsp"] else []
+            _got = _b[14] if len(_b) > 14 else "no response"
+            fail_reasons.append("Reader data encryption is not ON: Get Data Encryption (C7-37) returned " + _got + ", expected 03. Turn data encryption ON and run the test again")
         pause(500)
     if vb_ne(readerType, "NEO2"):
         if vb_ne(result, 0):
@@ -762,4 +766,7 @@ try:
     PrintMyResult(result)
 except SystemExit:
     pass
+# Reason of the failure, so the operator knows what to fix before running again
+for _r in fail_reasons:
+    DL.SetWindowText("Red", "***** FAIL reason: " + _r)
 summary()

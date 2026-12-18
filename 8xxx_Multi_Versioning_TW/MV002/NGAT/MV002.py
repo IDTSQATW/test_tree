@@ -54,7 +54,7 @@ def summary():
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
 # ---------------- TEST BEGINS ----------------
-isNEO2 = (DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No (GR/ NEO1/ USAT/ USAT_SRED)", 0) == 1)
+isNEO2 = (DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nNo = GR/ NEO1/ USAT/ USAT_SRED", 0) == 1)
 if isNEO2:
     EXPECT = HDR + " 09 00 ?? ?? DF EE 62"
 else:

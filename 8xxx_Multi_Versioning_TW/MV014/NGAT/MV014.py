@@ -56,8 +56,8 @@ def summary():
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
 # ---------------- TEST BEGINS ----------------
-supportK81 = (DL.ShowMessageBox("", "Does the reader support secure chip?\r\nOK = Yes, Cancel = No", 0) == 1)
-supportRT1050 = (DL.ShowMessageBox("", "Does the reader support app chip?\r\nOK = Yes, Cancel = No", 0) == 1)
+supportK81 = (DL.ShowMessageBox("", "Does the reader support secure chip?", 0) == 1)
+supportRT1050 = (DL.ShowMessageBox("", "Does the reader support app chip?", 0) == 1)
 
 if supportK81:
     tid = '09-15 Get System Info (Get K81 all available system info)'

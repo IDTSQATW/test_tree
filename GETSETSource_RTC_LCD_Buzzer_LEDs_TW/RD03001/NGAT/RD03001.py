@@ -182,8 +182,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -372,6 +370,50 @@ def wait(name, count=1, tmo=None):
 def reset(*a):
     return None
 
+_rx0240 = []
+
+def start_0240():
+    """Send 02-40 without waiting for the card: NGAT returns after a short timeout,
+    the transaction keeps running in the reader."""
+    del _rx0240[:]
+    tid, body, frame = SEQ["02-40"]
+    _last.update(tid=tid, name="02-40", rsp=[])
+    try:
+        DL.SendIOCommand("IDG", body, 1000, 1)
+    except Exception as e:
+        DL.SetWindowText("Orange", "Send error on [02-40]: " + str(e))
+    # NGAT prints "RX:Get Response Failed" here by itself (no card yet)
+    DL.SetWindowText("Blue", "NOTE: No response yet is expected here (not an error): the reader is waiting for a card. The 02 23 response is checked after the card tap.")
+    # keep anything that already came back (normally nothing before the tap)
+    _rx0240.extend(_resp_list())
+
+def wait_0223(tmo):
+    """Poll for the 02 23 response of 02-40 (Docklight: WaitForSequence "02 23")"""
+    pat = RX["02 23"]
+    end = _now_ms() + tmo
+    while True:
+        for r in _rx0240:
+            if _match(r, pat):
+                DL.SetWindowText("Green", "[02 23] received")
+                DL.SetWindowText("Black", "RX:" + r)
+                return 1
+        if _now_ms() > end:
+            break
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = None
+        if r is not None and vb_str(r).strip() != "":
+            _rx0240.append(" ".join(vb_str(r).upper().split()))
+        else:
+            time.sleep(0.2)
+    DL.SetWindowText("Orange", "[02 23] not received")
+    return 0
+
+def fail_red(msg):
+    """Show the reason of a failed step in red (the verdict is still set by result)"""
+    DL.SetWindowText("Red", "***** FAIL ***** " + msg)
+
 def rx_peek(pos, fmt=None):
     b = _last.get("rx", [])
     pos = int(vb_num(pos))
@@ -390,9 +432,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -430,15 +472,20 @@ try:
         reset()
         log("\r\n")
         log("--- 02-40")
-        send("02-40", tmo=5000)
-        pause(500)
-        ledcheck = msgbox("Does LED 0 turn ON?", 4)
+        # Same order as Docklight: send 02-40, check LED 0, then tap the card.
+        # 02-40 goes out with a short timeout (no card yet), the 02 23 is collected later by polling.
+        start_0240()
+        ledcheck = msgbox("02-40 sent. Does LED 0 turn ON?", 4)
         if vb_eq(ledcheck, 7):
+            fail_red("[02-40] LED 0 did not turn ON (operator)")
             result = 0
         if vb_ne(result, 0):
             msgbox("Click OK --> tap any CL card")
-            result = wait("02 23", 1, 5000)
-        else:
+            result = wait_0223(30000)
+            if vb_eq(result, 0):
+                fail_red("[02-40] 02 23 not received within 30 seconds after the card tap prompt")
+        if vb_eq(result, 0):
+            # cancel the transaction, as in Docklight
             log("\r\n")
             send("05-01")
             pause(1000)

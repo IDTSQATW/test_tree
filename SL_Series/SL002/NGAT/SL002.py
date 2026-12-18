@@ -173,8 +173,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -381,9 +379,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -407,11 +405,19 @@ try:
         send(" LED 0 Off", tmo=10000)
         result = wait("Good Response", 1, 10000)
     if vb_ne(result, 0):
-        prompt = cat(prompt, "Is LED 0 Off")
-        confirm = inputbox(prompt, "Enter (Y / y / N / n)", "Y / N")
-        result = (vb_or(vb_eq(confirm, "y"), vb_eq(confirm, "Y")))
+        # OK/Cancel box instead of the Docklight Y/N input box (pressing OK on the
+        # default text "Y / N" used to count as No)
+        if DL.ShowMessageBox("", "Is LED 0 Off?", 0) == 1:
+            result = 1
+            log("Operator confirmed: LED 0 is Off")
+        else:
+            result = 0
+            fail("[LED 0 Off] Operator answered No: LED 0 is not Off")
+    else:
+        fail("[LED 0 Off] Good Response not received")
     log("\r\n")
-    PrintMyResult(result)
+    if truthy(result):
+        log("Result = PASSED")
 except SystemExit:
     pass
 summary()

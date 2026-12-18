@@ -1,0 +1,12 @@
+TID:Set display contrast w/ default value (28)
+CMD:83 2D 00 28
+EXR:
+TIMEOUT:6000
+PROTOCOL:IDG
+
+TID:Get display contrast
+CMD:83 2E
+EXR:
+TIMEOUT:6000
+PROTOCOL:IDG
+

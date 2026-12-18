@@ -1,0 +1,24 @@
+TID:F0-10 w/ data 00 = Dynamic charging capability
+CMD:F0 10 00
+EXR:
+TIMEOUT:2000
+PROTOCOL:IDG
+
+TID:F0-10 w/ data 01 = Minimum charging capability
+CMD:F0 10 01
+EXR:
+TIMEOUT:2000
+PROTOCOL:IDG
+
+TID:F0-10 w/ data 02 = Maximum charging capability
+CMD:F0 10 02
+EXR:
+TIMEOUT:2000
+PROTOCOL:IDG
+
+TID:F0-11 Get Charging Capability Configuration
+CMD:F0 11
+EXR:
+TIMEOUT:2000
+PROTOCOL:IDG
+

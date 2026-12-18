@@ -1,0 +1,5 @@
+TID:Get Processor Type
+CMD:09 02
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG

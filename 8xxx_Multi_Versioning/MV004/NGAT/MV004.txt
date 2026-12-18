@@ -1,0 +1,5 @@
+TID:Get Main Firmware Version
+CMD:09 03
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG

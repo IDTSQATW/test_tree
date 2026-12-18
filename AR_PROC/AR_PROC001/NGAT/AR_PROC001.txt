@@ -1,0 +1,6 @@
+TID:Get processor ID (12-03)
+CMD:12 03
+EXR:
+TIMEOUT:6000
+PROTOCOL:IDG
+

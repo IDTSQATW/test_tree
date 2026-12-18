@@ -1,0 +1,12 @@
+TID:Create Directory 'apple' (83-25)
+CMD:83 25 61 70 70 6C 65 00
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+
+TID:Delete Directory - apple
+CMD:83 26 61 70 70 6C 65 00
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+

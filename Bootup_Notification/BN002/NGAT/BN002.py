@@ -180,8 +180,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -388,9 +386,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -406,6 +404,43 @@ ProjectName = "BN002"
 MyInput = EMPTY
 prompt2 = EMPTY
 
+def collect_boot_data(ms):
+    """Poll for unsolicited data (boot notification) for ms milliseconds.
+    Shows it in the log as hex and as text, and returns the text for the question box."""
+    DL.SetWindowText("Black", "Waiting " + str(int(ms / 1000)) + " s for the boot notification...")
+    got = [r for r in _last.get("rsp", []) if "14 00 00 00" not in r]
+    end = time.time() + ms / 1000.0
+    while time.time() < end:
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = None
+        if r is not None and vb_str(r).strip() != "":
+            got.append(" ".join(vb_str(r).upper().split()))
+        else:
+            time.sleep(0.2)
+    if not got:
+        DL.SetWindowText("Black", "No data received from the reader (expected: boot notification is off)")
+        return "(nothing received)"
+    hexs = " ".join(got)
+    txt = ""
+    for h in hexs.split():
+        try:
+            v = int(h, 16)
+            txt += chr(v) if 0x20 <= v < 0x7F else "."
+        except ValueError:
+            txt += h    # not a hex byte: keep as it came
+    DL.SetWindowText("Black", "RX after reboot: " + hexs)
+    DL.SetWindowText("Blue", "RX after reboot (text): " + txt)
+    return txt
+
+def ask_fw(boot_text):
+    """Short Yes/No box (the NGAT box only has room for about 4 lines).
+    Returns 6 = Yes, 7 = No, like the Docklight MsgBox."""
+    shown = boot_text if len(boot_text) <= 40 else boot_text[:37] + "..."
+    r = DL.ShowMessageBox("Test Step", "Received: " + shown + "\r\nDoes the Firmware Version show up?", 0)
+    return 6 if r == 1 else 7
+
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: BN002")
 try:
@@ -415,9 +450,11 @@ try:
     if vb_ne(result, 0):
         log("--- Boot up Notification Off")
         send(" Boot up Notification Off", tmo=10000)
-        pause(15000)
+        # Docklight showed any boot notification (firmware version) in its window by itself.
+        # NGAT does not: collect what the reader sends during the 15 s and show it.
+        boot_text = collect_boot_data(15000)
         result = wait("Boot Response", 1, 10000)
-        MyInput = msgbox("Does the Firmware Version show up", 4, "Test Step")
+        MyInput = ask_fw(boot_text)
         if vb_eq(MyInput, 6):
             result = 0
         elif vb_eq(MyInput, 7):

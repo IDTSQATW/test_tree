@@ -1,0 +1,6 @@
+TID:Enable Backwards Compatibility
+CMD:04 00 DF 59 01 01
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+

@@ -261,7 +261,8 @@ def log(*a):
     txt = "".join(vb_str(x) for x in a)
     for ln in txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         if ln.strip():
-            DL.SetWindowText("Black", ln)
+            # Show FAIL lines (e.g. "***** FAIL *****") in red
+            DL.SetWindowText("Red" if "FAIL" in ln.upper() else "Black", ln)
 
 def fail(msg):
     DL.fails = DL.fails + 1
@@ -277,8 +278,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -461,7 +460,7 @@ def wait(name, count=1, tmo=None):
         # response time is NOT enforced (only the data is checked)
         DL.SetWindowText("Green", "[" + key + "] received")
         return 1
-    DL.SetWindowText("Orange", "[" + key + "] not received")
+    DL.SetWindowText("Red", "[" + key + "] not received")
     return 0
 
 def reset(*a):
@@ -485,9 +484,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -594,7 +593,11 @@ try:
                 pause(1000)
                 idtech = 1
                 if vb_eq(idtech, 1):
-                    msgbox(cat("Click OK --> tap mobile phone (Merchant APP w/ case 0.", k, ")"), 0)
+                    # OK = continue, Cancel = stop the script and mark the test as FAIL
+                    if DL.ShowMessageBox("", cat("Click OK --> tap mobile phone (Merchant APP w/ case 0.", k, ")"), 0) != 1:
+                        result = 0
+                        log(cat("\r\n", "***** FAIL ***** Operator selected Cancel at case 0.", k, ", script stopped"))
+                        raise SystemExit()
                     reset()
                     log("\r\n")
                     log(cat("--- 02-40 case 0.", k))

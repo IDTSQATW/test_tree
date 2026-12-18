@@ -70,7 +70,7 @@ STEPS = [
 ]
 
 passCount = 0
-if DL.ShowMessageBox("", "Does reader support CT card & CT card (EMV test card) was inserted?\r\nOK = Yes, Cancel = No", 0) == 1:
+if DL.ShowMessageBox("", "Does reader support CT card & CT card (EMV test card) was inserted?", 0) == 1:
     DL.SetWindowText("Black", "--- PassThrough: START")
     Result = run('*** Step 2 - PassThrough-----START', RSP_2C_OK)
     if not Result:

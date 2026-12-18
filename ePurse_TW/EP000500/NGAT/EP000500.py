@@ -16,7 +16,8 @@ SEQ = {
     "Poll for Token": ("Poll for Token", "2C 02 0A 00", "56 69 56 4F 74 65 63 68 32 00 2C 02 00 02 0A 00 B1 E4"),
     "Get PCD&PICC Parameters": ("Get PCD&PICC Parameters", "2C 05", "56 69 56 4F 74 65 63 68 32 00 2C 05 00 00 F7 6B"),
     "Authenticate Block 10h = 16d": ("Authenticate Block 10h = 16d", "2C 06 10 01 FF FF FF FF FF FF", "56 69 56 4F 74 65 63 68 32 00 2C 06 00 08 10 01 FF FF FF FF FF FF 31 AF"),
-    "Initialize Blocks": ("Initialize Blocks (2)", "2C 08 33 10 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 17 17 17 17 17 17 17 17 17 17 17 17 17 17 17 17 18 18 18 18 18 18 18 18 18 18 18 18 18 18 18 18", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 32 33 10 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 17 17 17 17 17 17 17 17 17 17 17 17 17 17 17 17 18 18 18 18 18 18 18 18 18 18 18 18 18 18 18 18 00 00"),
+    # Docklight sends the FIRST sequence named "Initialize Blocks" (.ptp has two with this name)
+    "Initialize Blocks": ("Initialize Blocks", "2C 08 33 10 87 19 00 00 78 E6 FF FF 87 19 00 00 00 FF 00 FF B7 1A 00 00 48 E5 FF FF B7 1A 00 00 00 FF 00 FF 88 19 00 00 77 E6 FF FF 88 19 00 00 00 FF 00 FF", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 32 33 10 87 19 00 00 78 E6 FF FF 87 19 00 00 00 FF 00 FF B7 1A 00 00 48 E5 FF FF B7 1A 00 00 00 FF 00 FF 88 19 00 00 77 E6 FF FF 88 19 00 00 00 FF 00 FF 00 00"),
     "Initialize Sector trailer for sector 04h": ("Initialize Sector trailer for sector 04h", "2C 08 31 13 FF FF FF FF FF FF FF 07 80 69 FF FF FF FF FF FF", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 13 FF FF FF FF FF FF FF 07 80 69 FF FF FF FF FF FF 49 B4"),
     "Read 3 Initialized Blocks": ("Read 3 Initialized Blocks", "2C 07 33 10", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 33 10 3F 8F"),
     "Decrement Block *Original - minus 1 @ block 16 with BACKUP": ("Decrement Block *Original - minus 1 @ block 16 with BACKUP", "2C 0A 32 10 04 01 00 00 00 12 01 10", "56 69 56 4F 74 65 63 68 32 00 2C 0A 00 0A 32 10 04 01 00 00 00 12 01 10 83 5E"),
@@ -208,8 +209,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -416,9 +415,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 

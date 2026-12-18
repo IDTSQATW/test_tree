@@ -1,0 +1,5 @@
+TID:Get Layer 1 Paypass Version
+CMD:09 07
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG

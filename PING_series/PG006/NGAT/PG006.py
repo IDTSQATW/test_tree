@@ -12,6 +12,7 @@ MIN_TIMEOUT = 1000
 # Docklight send sequences:  name -> (TID in PG006.txt, command body, original frame)
 SEQ = {
     "PING": ("PING", "18 01", "56 69 56 4F 74 65 63 68 32 00 18 01 00 00 B3 CD"),
+    # Sent as a raw frame (PROTOCOL:RAWIDG in PG006.txt) so NGAT keeps the wrong CRC 00 00
     "PING w/ incorrect CRC": ("PING w/ incorrect CRC", "18 01", "56 69 56 4F 74 65 63 68 32 00 18 01 00 00 00 00"),
     "incomplete msg (less one byte)": ("incomplete msg (less one byte)", "18 01 92", "56 69 56 4F 74 65 63 68 32 00 18 01 00 01 92 DD"),
     "Invalid Parameter and Length": ("Invalid Parameter and Length", "18 01 01", "56 69 56 4F 74 65 63 68 32 00 18 01 00 01 01 F1 98"),
@@ -181,8 +182,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -389,9 +388,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 

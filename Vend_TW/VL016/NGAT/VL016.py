@@ -19,6 +19,7 @@ SEQ = {
 }
 # Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
 RX = {
+    "Swipe key data": "02 03 4B 0E",
     "Error Response": "56 69 56 4F 74 65 63 68 32 00 F0 02 00 00 95 CA",
     "Positive Response": "56 69 56 4F 74 65 63 68 32 00 F0 00 00 00 FB AA",
     "Swipe button": "56 69 56 4F 74 65 63 68 32 00 F0 00 00 03 00 01 10 5B CA ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** 02 03 4B 0E",
@@ -185,8 +186,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -271,6 +270,10 @@ def _param_bytes(param, fmt):
     return ["%02X" % ord(c) for c in p]
 
 def _resp_list():
+    # Read every response slot. After "Get Response Failed" NGAT keeps listening and can
+    # store a late response in slot 1 while slot 0 stays empty (USAT013 02-01 + tap):
+    # do not stop at the first empty slot. Empty slots are kept as "" so the index of each
+    # response still matches NGAT's index (Check_RXResponse).
     out = []
     for i in range(10):
         try:
@@ -278,8 +281,11 @@ def _resp_list():
         except Exception:
             break
         if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
+            out.append("")
+        else:
+            out.append(" ".join(vb_str(r).upper().split()))
+    while out and out[-1] == "":
+        out.pop()
     return out
 
 def _bytes(r):
@@ -294,6 +300,25 @@ def _match(resp, pat):
         elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
         else: rx += re.escape(tk) + " ?"
     return re.search(rx, resp + " ") is not None
+
+# TIMEOUT of each TID, copied from VL016.txt
+TID_TIMEOUT = {
+    'Done/Swipe Buttons 00 00': 5000,
+    'Done/Swipe Buttons 00 01': 5000,
+    'Done/Swipe Buttons 01 00': 5000,
+    'Done/Swipe Buttons 01 01': 5000,
+    'Get Configuration': 10000,
+}
+
+def _reconnect():
+    """Close and reopen the reader connection after a send error"""
+    DL.SetWindowText("Orange", "Reconnecting to the reader...")
+    try: DL.CloseDevice()
+    except Exception: pass
+    time.sleep(3)
+    try: DL.OpenDevice()
+    except Exception as e: DL.SetWindowText("Orange", "OpenDevice error: " + str(e))
+    time.sleep(1)
 
 def send(name, param=None, fmt=None, tmo=None):
     """DL.SendSequence replacement: runs the TID of the .txt file"""
@@ -327,13 +352,24 @@ def send(name, param=None, fmt=None, tmo=None):
         try: DL_OnSend()
         except Exception as e: warn("DL_OnSend: " + str(e))
     t0 = _now_ms()
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+    ok = False
+    # All commands go out with SendIOCommand. On the real reader, DL.SendCommand(tid) threw
+    # "Object reference not set to an instance of an object" (CRLST101, RTC300),
+    # while SendIOCommand keeps working. Timeout = the TID's TIMEOUT in the .txt.
+    if tmo is not None:
+        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT)
     else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
+        io_tmo = TID_TIMEOUT.get(tid, 10000)
+    for attempt in range(2):
+        try:
+            ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+            break
+        except Exception as e:
+            DL.SetWindowText("Orange", "Send error on [" + key + "]: " + str(e))
+            if attempt == 0:
+                _reconnect()
+            else:
+                warn("[" + key + "] could not be sent after reconnecting")
     ms = _now_ms() - t0
     rsp = _resp_list()
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
@@ -372,7 +408,38 @@ def wait(name, count=1, tmo=None):
     DL.SetWindowText("Orange", "[" + key + "] not received")
     return 0
 
+_extra = []   # data the reader sent on its own (button presses, card data), read with GetResponse
+
+def wait_data(name, ms=10000):
+    """Docklight sees data the reader sends on its own (02 02 5B 2F = LEFT button,
+    02 03 4B 0E = RIGHT button, card data ...) in the same RX stream as the last response.
+    NGAT keeps it apart, so look in the last responses, then poll GetResponse for it."""
+    key = _find_rx(name)
+    if key is None:
+        warn("Receive sequence not found: [" + vb_str(name) + "]")
+        return 0
+    pat = RX[key]
+    start = _now_ms()
+    while True:
+        pool = list(_last["rsp"]) + _extra
+        if [r for r in pool if _match(r, pat)] or _match(" ".join(pool), pat):
+            DL.SetWindowText("Green", "[" + key + "] received")
+            return 1
+        if _now_ms() - start >= ms:
+            break
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = None
+        if r is not None and vb_str(r).strip() != "":
+            _extra.append(" ".join(vb_str(r).upper().split()))
+            continue
+        time.sleep(0.2)
+    DL.SetWindowText("Red", "***** FAIL ***** [" + key + "] " + pat[:24] + " not received in " + str(ms // 1000) + " s")
+    return 0
+
 def reset(*a):
+    del _extra[:]
     return None
 
 def rx_peek(pos, fmt=None):
@@ -393,9 +460,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -426,7 +493,10 @@ try:
         log("\r\n")
         log("--- Get Configuration")
         send("Get Configuration", tmo=10000)
-        result = wait("Swipe Button", 1, 10000)
+        # Docklight pattern = config response + button data in one stream; NGAT keeps them apart
+        result = wait_data("Get 00 01", 10000)
+        if vb_ne(result, 0):
+            result = wait_data("Swipe key data", 10000)
     if vb_ne(result, 0):
         confirm = msgbox("Do you see msg 'Swipe Card' on LCD?", 4)
         if vb_eq(readercheck, 7):

@@ -75,6 +75,12 @@ EXR:
 EXR:
 TIMEOUT:120000
 
+TID:02-40, CL -- Discover w/ LCD (no CT)
+CMD:02 40 78 9F 02 06 00 00 00 00 10 00
+MSG:Tap Discover card (ANY)...
+EXR:
+TIMEOUT:120000
+
 TID:02-40, CL -- Discover w/o LCD
 CMD:02 40 78 9F 02 06 00 00 00 00 10 00
 MSG:Tap Discover card (ANY)...
@@ -89,6 +95,12 @@ TID:02-40, CL -- VISA w/ LCD
 CMD:02 40 78 9F 02 06 00 00 00 00 10 00
 MSG:Tap Visa card (ANY)...
 EXR:
+EXR:
+TIMEOUT:120000
+
+TID:02-40, CL -- VISA w/ LCD (no CT)
+CMD:02 40 78 9F 02 06 00 00 00 00 10 00
+MSG:Tap Visa card (ANY)...
 EXR:
 TIMEOUT:120000
 

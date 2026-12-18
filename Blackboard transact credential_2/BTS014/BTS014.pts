@@ -8,7 +8,7 @@ DL_SCRIPTVERSION
 '------------------------------------------------------------
 Dim ProjectName
 ProjectName = "BTS014" ' !!!!! EDIT THIS !!!!!
-' Objective: to verify Blackboard ECP 2.0: UID 1 :04 96 8F 2A AB 1D 90, plaintext data
+' Objective: to verify Blackboard ECP 2.0: UID 2 :04 96 8F 2A AB 1D 90, plaintext data
 '------------------------------------------------------------
 ' Config Variables (!!!!! DO NOT EDIT !!!!!)
 #include "..\..\docklight.inc"

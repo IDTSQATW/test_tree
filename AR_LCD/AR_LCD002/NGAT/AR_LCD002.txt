@@ -1,0 +1,6 @@
+TID:Set display contrast max (00)
+CMD:83 2D 00 00
+EXR:
+TIMEOUT:6000
+PROTOCOL:IDG
+

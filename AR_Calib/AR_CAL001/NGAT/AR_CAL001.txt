@@ -1,0 +1,6 @@
+TID:keypad calib
+CMD:83 C3
+EXR:
+TIMEOUT:6000
+PROTOCOL:IDG
+

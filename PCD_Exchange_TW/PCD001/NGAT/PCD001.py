@@ -9,6 +9,9 @@ PAN=''
 strKey = '0123456789ABCDEFFEDCBA9876543210'
 
 MIN_TIMEOUT = 1000
+# 2C-02 (Poll For Token) response time limit. Spec: "If you get 131 ms around with 2C-02,
+# that is supposed to be expected." (Docklight used 125 ms)
+POLL_2C02_LIMIT_MS = 131
 # Docklight send sequences:  name -> (TID in PCD001.txt, command body, original frame)
 SEQ = {
     "Start PT Mode": ("Start PT Mode", "2C 01 01", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 01 1D 19"),
@@ -234,8 +237,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -384,6 +385,16 @@ def send(name, param=None, fmt=None, tmo=None):
         # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
+    # Use NGAT's own TX -> RX time (the "Time Spent" in the log). The stopwatch above also
+    # counts NGAT's work after the RX (logging etc., ~20 ms), which made a 129 ms reply
+    # look like 151 ms. Keep the stopwatch value only if NGAT gives no usable time.
+    try:
+        ns = int(DL.nSpentTime)
+        # 0 is a valid value: NGAT prints "Time Spent:0MS" when the reply comes in < 1 ms
+        if ok and 0 <= ns <= ms:
+            ms = ns
+    except Exception:
+        pass
     rsp = _resp_list()
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
@@ -449,9 +460,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -495,9 +506,9 @@ try:
         log("---Poll For Token")
         send("Poll For Token", tmo=125)
         if vb_eq(cardowner, 1):
-            result = wait("Poll For Token MPS001 4 byte UID", 1, 125)
+            result = wait("Poll For Token MPS001 4 byte UID", 1, POLL_2C02_LIMIT_MS)
         if vb_eq(cardowner, 2):
-            result = wait("Poll For Token MPS001 4 byte UID-mindy", 1, 125)
+            result = wait("Poll For Token MPS001 4 byte UID-mindy", 1, POLL_2C02_LIMIT_MS)
         if vb_eq(result, 0):
             log("=> FAIL! check RX or RX respond time...")
     if vb_ne(result, 0):

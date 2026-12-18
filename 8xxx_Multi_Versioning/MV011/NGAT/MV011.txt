@@ -1,0 +1,5 @@
+TID:Get System Information Suite
+CMD:09 0E
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG

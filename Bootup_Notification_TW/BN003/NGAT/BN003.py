@@ -176,8 +176,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -384,9 +382,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -401,6 +399,71 @@ authnMsg = ""
 ProjectName = "BN003"
 MyInput = EMPTY
 
+def wait_boot_frame(ms):
+    """Poll for the boot notification frame (Docklight "rx (frame)") for ms milliseconds.
+    Returns (1, platform info text) when found, (0, text of what came) when not."""
+    DL.SetWindowText("Black", "Waiting " + str(int(ms / 1000)) + " s for the boot notification frame...")
+    pat = RX["rx (frame)"]
+    got = [r for r in _last.get("rsp", []) if "14 00 00 00" not in r]
+    def frame_state(hexs):
+        # 0 = no frame header yet, 1 = header seen but data not complete, 2 = whole frame (data + CRC)
+        if not _match(hexs, pat):
+            return 0
+        b = hexs.split()
+        i = hexs.replace(" ", "").find(pat.replace(" ", "")) // 2
+        if len(b) < i + 14:
+            return 1
+        return 2 if len(b) >= i + 14 + int(b[i + 12] + b[i + 13], 16) + 2 else 1
+
+    end = time.time() + ms / 1000.0
+    extra = None    # after the header is seen, wait at most 3 s more for the rest of the frame
+    while True:
+        state = frame_state(" ".join(got))
+        if state == 2:
+            break
+        if state == 1 and extra is None:
+            extra = time.time() + 3
+        if time.time() > (extra if extra is not None else end):
+            break
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = None
+        if r is not None and vb_str(r).strip() != "":
+            got.append(" ".join(vb_str(r).upper().split()))
+        else:
+            time.sleep(0.2)
+    hexs = " ".join(got)
+    if hexs:
+        DL.SetWindowText("Black", "RX after reboot: " + hexs)
+    found = _match(hexs, pat)
+    if found:
+        # platform info = data part after "56 69 .. 32 00 14 01 <len hi> <len lo>"
+        b = hexs.split()
+        i = hexs.replace(" ", "").find(pat.replace(" ", "")) // 2
+        data = b[i + 14:i + 14 + int(b[i + 12] + b[i + 13], 16)] if len(b) >= i + 14 else []
+    else:
+        data = hexs.split()
+    txt = ""
+    for h in data:
+        try:
+            v = int(h, 16)
+            txt += chr(v) if 0x20 <= v < 0x7F else "."
+        except ValueError:
+            txt += h
+    if found:
+        DL.SetWindowText("Green", "[rx (frame)] received")
+        DL.SetWindowText("Blue", "Platform info: " + txt)
+        return 1, txt
+    DL.SetWindowText("Red", "***** FAIL ***** [rx (frame)] boot notification frame not received within " + str(int(ms / 1000)) + " s")
+    return 0, (txt if txt else "(nothing received)")
+
+def ask_fw(boot_text):
+    """Short Yes/No box (the NGAT box only has room for about 4 lines). 6 = Yes, 7 = No."""
+    shown = boot_text if len(boot_text) <= 40 else boot_text[:37] + "..."
+    r = DL.ShowMessageBox("Test Step", "Received: " + shown + "\r\nDoes the Firmware Version show up?", 0)
+    return 6 if r == 1 else 7
+
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: BN003")
 try:
@@ -410,10 +473,11 @@ try:
         result = wait("14 00", 1, 5000)
         if vb_ne(result, 0):
             msgbox("Reboot reader --> Click OK", 0)
-        pause(10000)
-        result = wait("rx (frame)", 1, 5000)
+        # Docklight saw the boot frame (14 01 00 ..) the reader sends by itself after the reboot.
+        # NGAT wait() only checks the responses of the last command: poll for it instead.
+        result, boot_text = wait_boot_frame(15000)
         if vb_ne(result, 0):
-            MyInput = msgbox("Does the Firmware Version show up?", 4)
+            MyInput = ask_fw(boot_text)
             if vb_eq(MyInput, 7):
                 result = 0
     log("\r\n")

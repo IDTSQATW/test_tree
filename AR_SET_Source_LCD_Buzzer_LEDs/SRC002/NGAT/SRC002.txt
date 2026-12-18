@@ -1,0 +1,24 @@
+TID:Set SRC (01-05) disable buzzer only for AR
+CMD:01 05 04 05
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Get Source
+CMD:01 05
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+
+TID:Activate Transaction w/ date & time (02-01)
+CMD:02 01 0A 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG
+
+TID:Set SRC (01-05) enable default lcd, buzzer and led (default) for AR
+CMD:01 05 05 05
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+

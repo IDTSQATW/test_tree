@@ -1,0 +1,18 @@
+TID:Get Params (03-02)
+CMD:03 02
+EXR:
+TIMEOUT:3000
+PROTOCOL:IDG
+
+TID:Enable Backwards Compatibility
+CMD:04 00 DF 59 01 01
+EXR:
+TIMEOUT:2000
+PROTOCOL:IDG
+
+TID:Disable Backwards Compatibility
+CMD:04 00 DF 59 01 00
+EXR:
+TIMEOUT:2000
+PROTOCOL:IDG
+

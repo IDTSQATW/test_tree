@@ -110,7 +110,7 @@ def _settle_short():
     time.sleep(0.5)
 
 # ---------------- TEST BEGINS ----------------
-isNEO1 = (DL.ShowMessageBox("", "Is this NEO1 reader?\r\nOK = Yes (NEO1), Cancel = No (NEO2/NEO3)", 0) == 1)
+isNEO1 = (DL.ShowMessageBox("", "Is this NEO1 reader?", 0) == 1)
 if isNEO1:
     DL.SetWindowText("Green", "*** NEO1 reader: expect 02-40 status 00 ***")
     expect = ACT_OK_NEO1

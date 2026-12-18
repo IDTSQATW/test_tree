@@ -1,0 +1,6 @@
+TID:enable all  vivoPay UI (default)
+CMD:01 05 05 05
+EXR:
+TIMEOUT:5000
+PROTOCOL:IDG
+

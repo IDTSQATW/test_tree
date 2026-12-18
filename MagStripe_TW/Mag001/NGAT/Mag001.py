@@ -187,8 +187,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -395,9 +393,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -424,7 +422,7 @@ log("readerType = " + readerType)
 # Readers WITHOUT LCD send 61-01 (LCD message) frames before the 02-01 response:
 #   02-01 -> 3 x 61-01, then 02-00   (Docklight log 2026/12/8 14:53)
 # The "_w/o LCD" TID in Mag001.txt has 4 EXR lines so NGAT collects all 4 frames.
-if DL.ShowMessageBox("", "Does the reader have an LCD?\r\nOK = Yes, Cancel = No", 0) == 1:
+if DL.ShowMessageBox("", "Does the reader have an LCD?", 0) == 1:
     log("*** The reader has LCD ***")
     ACT_TID = "02-01"
 else:

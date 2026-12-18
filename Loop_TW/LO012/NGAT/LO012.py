@@ -44,7 +44,7 @@ RSP_2C_OK = HDR + " 2C 00"
 RSP_2C18_OK = HDR + " 2C 00 00 00 1C 9B"
 
 passCount = 0
-if DL.ShowMessageBox("", "Does reader support to read SAM card & card was inserted?\r\nOK = Yes, Cancel = No", 0) == 1:
+if DL.ShowMessageBox("", "Does reader support to read SAM card & card was inserted?", 0) == 1:
     DL.SetWindowText("Black", "--- PassThrough: START")
     Result = run('*** Step 2 - PassThrough-----START', RSP_2C_OK)
     if not Result:

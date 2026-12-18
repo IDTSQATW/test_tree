@@ -1,0 +1,5 @@
+TID:Get User Experience Suite 09 0C
+CMD:09 0B
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG

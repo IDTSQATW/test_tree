@@ -176,8 +176,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -383,10 +381,51 @@ def tx_name(): return _last.get("txname", "")
 def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
+VIVO_HEADER = "56 69 56 4F 74 65 63 68 32 00"
+
+def _ascii_of(vals):
+    # Return the value as text only if it is all printable ASCII (CR/LF allowed, shown as ".")
+    if not vals or any(not (32 <= c < 127 or c in (0x0D, 0x0A)) for c in vals):
+        return ""
+    return "".join(chr(c) if 32 <= c < 127 else "." for c in vals)
+
+def show_rx_split():
+    """Log each response of the last command split into header / tags (1-byte tag, 1-byte length) / CRC"""
+    for r in _last.get("rsp", []):
+        # One read can hold more than one packet: split at each ViVOtech2 header
+        parts = [p.strip() for p in r.split(VIVO_HEADER) if p.strip()]
+        for p in parts:
+            b = _bytes(p)
+            if len(b) < 4:
+                log("RX (short): " + " ".join(b))
+                continue
+            n = int(b[2], 16) * 256 + int(b[3], 16)
+            log(cat("RX header : ", VIVO_HEADER, " ", " ".join(b[:4]),
+                    "  (cmd ", b[0], ", status ", b[1], ", data length ", n, ")"))
+            data = b[4:4 + n]
+            i = 0
+            while i < len(data):
+                if i + 1 >= len(data):
+                    log("  Remaining : " + " ".join(data[i:]))
+                    break
+                tag = data[i]
+                ln = int(data[i + 1], 16)
+                if i + 2 + ln > len(data):
+                    log("  Remaining : " + " ".join(data[i:]))
+                    break
+                val = data[i + 2:i + 2 + ln]
+                txt = _ascii_of([int(x, 16) for x in val])
+                log(cat("  Tag ", tag, " (len ", ln, ") : ", " ".join(val) if val else "(empty)",
+                        ("   \"" + txt + "\"") if txt else ""))
+                i += 2 + ln
+            crc = b[4 + n:]
+            if crc:
+                log("RX CRC    : " + " ".join(crc))
+
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -406,6 +445,7 @@ try:
     log("--- 29-20 Get TMS")
     send("29-20 Get TMS", tmo=5000)
     result = wait("Positive Response", 1, 5000)
+    show_rx_split()
     pause(200)
     log("\r\n")
     PrintMyResult(result)

@@ -215,8 +215,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -308,8 +306,11 @@ def _resp_list():
         except Exception:
             break
         if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
+            out.append("")
+        else:
+            out.append(" ".join(vb_str(r).upper().split()))
+    while out and out[-1] == "":
+        out.pop()
     return out
 
 def _bytes(r):
@@ -405,6 +406,40 @@ def wait(name, count=1, tmo=None):
 def reset(*a):
     return None
 
+def send_nowait(name):
+    """Start a transaction (02-01/02-40) without waiting for its result.
+    Docklight sends and goes on at once (prompts, card tap); a normal NGAT send blocks
+    for the whole TID timeout, so the prompts came only after the reader had timed out.
+    Send with a 1 s timeout ('Get Response Failed' is expected), then use poll_rx()."""
+    key = _find_seq(name)
+    tid, body, frame = SEQ[key]
+    DL.SetWindowText("Blue", "NOTE: no response yet is expected here (the reader waits for the card)")
+    ok = DL.SendIOCommand("IDG", body, 1000, 1)
+    _last.update(tid=tid, name=key, rsp=_resp_list(), ok=ok, ms=None)
+    return ok
+
+def poll_rx(name, ms):
+    """Wait up to ms for a receive sequence that comes without a new command (card tap):
+    checks what the last send got, then polls DL.GetResponse()."""
+    key = _find_rx(name)
+    pat = RX[key]
+    data = " ".join([r for r in _last["rsp"] if r])
+    t_end = _now_ms() + vb_num(ms)
+    while not _match(data, pat) and _now_ms() < t_end:
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = ""
+        if r and vb_str(r).strip():
+            data = (data + " " + " ".join(vb_str(r).upper().split())).strip()
+        else:
+            time.sleep(0.2)
+    if _match(data, pat):
+        DL.SetWindowText("Green", "[" + key + "] received")
+        return 1
+    DL.SetWindowText("Orange", "[" + key + "] not received in %d s" % int(vb_num(ms) / 1000))
+    return 0
+
 def rx_peek(pos, fmt=None):
     b = _last.get("rx", [])
     pos = int(vb_num(pos))
@@ -423,9 +458,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -471,7 +506,7 @@ try:
                 msgbox("Click OK --> Swipe Discover PAN=xxxx0026 (MSR card)")
                 reset()
                 log(cat("\r\n", "\r\n", "--- 02-01_w/ DFEC53 ON"))
-                send("02-01_w/ DFEC53 ON")
+                send_nowait("02-01_w/ DFEC53 ON")
                 output = msgbox("Did you see msg 'EVM Card Please Tap'", 4)
                 if vb_eq(output, 7):
                     result = 0
@@ -480,7 +515,7 @@ try:
                     pause(800)
                 elif vb_eq(output, 6):
                     msgbox("Click OK --> Tap any CL card")
-                    result = wait("CL_0201", 1, 10000)
+                    result = poll_rx("CL_0201", 10000)
                     pause(200)
                     if vb_eq(result, 0):
                         log(cat("\r\n", "\r\n", "**Card data FAIL**"))
@@ -489,7 +524,7 @@ try:
                 msgbox("Click OK --> Swipe Discover PAN=xxxx0026 (MSR card)")
                 reset()
                 log(cat("\r\n", "\r\n", "--- 02-40_w/ DFEC53 ON"))
-                send("02-40_w/ DFEC53 ON_msr+cl")
+                send_nowait("02-40_w/ DFEC53 ON_msr+cl")
                 output = msgbox("Did you see msg 'EVM Card Please Tap'", 4)
                 if vb_eq(output, 7):
                     result = 0
@@ -498,7 +533,7 @@ try:
                     pause(800)
                 elif vb_eq(output, 6):
                     msgbox("Click OK --> Tap any CL card")
-                    result = wait("CL_0240", 1, 10000)
+                    result = poll_rx("CL_0240", 10000)
                     pause(200)
                     if vb_eq(result, 0):
                         log(cat("\r\n", "\r\n", "**Card data FAIL**"))

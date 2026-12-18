@@ -87,11 +87,18 @@ if (Result):
 						rx = 1
 				if i == 2:
 					if lcdtype == 1:
-						if platform == 0:
-							RetOfStep = DL.SendCommand('02-40, CL -- Discover w/ LCD')
-						if platform == 1:
-							RetOfStep = DL.SendCommand('02-40, CL -- VISA w/ LCD')
-						rx = 1
+						if HWcheck == 1:     # CT reader: 02 63 first response, then 02 23
+							if platform == 0:
+								RetOfStep = DL.SendCommand('02-40, CL -- Discover w/ LCD')
+							if platform == 1:
+								RetOfStep = DL.SendCommand('02-40, CL -- VISA w/ LCD')
+							rx = 1
+						else:                # no CT reader: no 02 63, only 02 23
+							if platform == 0:
+								RetOfStep = DL.SendCommand('02-40, CL -- Discover w/ LCD (no CT)')
+							if platform == 1:
+								RetOfStep = DL.SendCommand('02-40, CL -- VISA w/ LCD (no CT)')
+							rx = 0
 					if lcdtype == 0:
 						if readermodel == 0:
 							RetOfStep = DL.SendCommand('02-40, CL -- Discover w/o LCD')	
@@ -101,7 +108,7 @@ if (Result):
 						rx = 4
 				if i == 3:
 					if HWcheck == 0:     #Not support CT
-						i == i + 1
+						RetOfStep = False    # nothing sent: skip the CT check below
 					else:
 						if lcdtype == 1:
 							RetOfStep = DL.SendCommand('60-10, CT -- EMV Test Card V2 T=0 w/ LCD')	

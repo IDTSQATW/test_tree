@@ -183,8 +183,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -391,9 +389,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -409,11 +407,17 @@ ProjectName = "SGP014"
 countf = EMPTY
 result2 = EMPTY
 
+fail_items = []
+
 def countfail():
+    """One item failed: show it in red and remember its name for the summary"""
     global countf
     countf = vb_add(countf, 1)
-    log("\r\n")
-    log("** FAIL **")
+    item = vb_str(_last.get("name", ""))
+    fail_items.append(item)
+    rsp = _last.get("rsp") or []
+    got = rsp[0] if rsp else "no response"
+    DL.SetWindowText("Red", "***** FAIL ***** [" + item + "] expected status 05 or 06, got: " + got)
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: SGP014")
@@ -510,7 +514,12 @@ try:
         else:
             result = 1
         log("\r\n")
-        log(cat("FAIL items: ", countf))
+        if fail_items:
+            DL.SetWindowText("Red", cat("FAIL items: ", countf))
+            for it in fail_items:
+                DL.SetWindowText("Red", "  - " + it)
+        else:
+            log("FAIL items: 0")
     else:
         log(cat("\r\n", "The test case need to be modified..."))
     log("\r\n")

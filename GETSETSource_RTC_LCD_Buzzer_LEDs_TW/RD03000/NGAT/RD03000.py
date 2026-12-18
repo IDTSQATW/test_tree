@@ -17,11 +17,13 @@ SEQ = {
     "02-40": ("02-40", "02 40 78 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20", "56 69 56 4F 74 65 63 68 32 00 02 40 00 15 78 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20 93 17"),
 }
 # Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
+# DFEE23 patterns loosened: length bytes and track lengths are not fixed, and the LRC
+# byte after each track end sentinel (3F) is optional (some readers do not output it)
 RX = {
     "01 00": "56 69 56 4F 74 65 63 68 32 00 01 00",
     "02 00": "56 69 56 4F 74 65 63 68 32 00 02 00",
-    "DFEE23_3T": "DF EE 23 81 F4 02 ?? ?? 80 ?? 4D 27 69 ?? ?? 25 42 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 5E 4C 4C 49 42 52 45 20 52 4F 42 45 52 54 2D 47 55 49 4C 4C 45 52 4D 4F 20 5E 31 31 30 32 31 30 31 30 30 30 30 30 30 30 34 30 30 30 30 30 30 30 33 30 36 30 30 30 30 30 30 3F 2E 3B 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 3D 31 31 30 32 31 30 31 30 30 30 30 30 33 30 36 30 30 30 30 3F 38 3B 30 31 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 3D 37 39 37 38 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 33 30 31 39 30 31 38 30 34 30 32 30 30 30 31 31 30 32 34 3D 33 30 32 35 30 30 30 31 31 34 31 34 30 31 30 35 38 35 39 38 3D 3D 31 3D 30 30 30 30 30 30 32 36 30 30 30 30 30 30 30 30 30 30 30 30 3F 35 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 03",
-    "DFEE23_2T": "DF EE 23 ** ?? 02 ?? ?? 80 ?? 4D 27 00 ?? ?? 25 42 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 5E 4C 4C 49 42 52 45 20 52 4F 42 45 52 54 2D 47 55 49 4C 4C 45 52 4D 4F 20 5E 31 31 30 32 31 30 31 30 30 30 30 30 30 30 34 30 30 30 30 30 30 30 33 30 36 30 30 30 30 30 30 3F 2E 3B 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 3D 31 31 30 32 31 30 31 30 30 30 30 30 33 30 36 30 30 30 30 3F 38 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 03",
+    "DFEE23_3T": "DF EE 23 ** ?? ?? 02 ?? ?? 80 ?? ?? ?? ?? ?? ?? 25 42 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 5E 4C 4C 49 42 52 45 20 52 4F 42 45 52 54 2D 47 55 49 4C 4C 45 52 4D 4F 20 5E 31 31 30 32 31 30 31 30 30 30 30 30 30 30 34 30 30 30 30 30 30 30 33 30 36 30 30 30 30 30 30 3F ** 3B 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 3D 31 31 30 32 31 30 31 30 30 30 30 30 33 30 36 30 30 30 30 3F ** 3B 30 31 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 3D 37 39 37 38 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 33 30 31 39 30 31 38 30 34 30 32 30 30 30 31 31 30 32 34 3D 33 30 32 35 30 30 30 31 31 34 31 34 30 31 30 35 38 35 39 38 3D 3D 31 3D 30 30 30 30 30 30 32 36 30 30 30 30 30 30 30 30 30 30 30 30 3F ** ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 03",
+    "DFEE23_2T": "DF EE 23 ** ?? ?? 02 ?? ?? 80 ?? ?? ?? ?? ?? ?? 25 42 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 5E 4C 4C 49 42 52 45 20 52 4F 42 45 52 54 2D 47 55 49 4C 4C 45 52 4D 4F 20 5E 31 31 30 32 31 30 31 30 30 30 30 30 30 30 34 30 30 30 30 30 30 30 33 30 36 30 30 30 30 30 30 3F ** 3B 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 3D 31 31 30 32 31 30 31 30 30 30 30 30 33 30 36 30 30 30 30 3F ** ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 03",
 }
 RX_ORDER = ["01 00", "02 00", "DFEE23_3T", "DFEE23_2T"]
 
@@ -179,8 +181,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -330,7 +330,7 @@ def send(name, param=None, fmt=None, tmo=None):
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
     rsp = _resp_list()
-    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
+    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms, native=len(rsp))
     if "DL_OnReceive" in globals():
         for r in rsp:
             nm = ""
@@ -358,7 +358,10 @@ def wait(name, count=1, tmo=None):
     rsp = _last["rsp"]
     hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
     idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
+    if hit and idx >= _last.get("native", len(rsp)):
+        ok = True   # frame came from DL.GetResponse(), already matched above
+    else:
+        ok = DL.Check_RXResponse(idx, pat, False)
     if ok and len(hit) >= int(vb_num(count)):
         # response time is NOT enforced (only the data is checked)
         DL.SetWindowText("Green", "[" + key + "] received")
@@ -387,9 +390,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -414,6 +417,45 @@ def CheckResult(CheckSpot):
         log(cat("\r\n", "*** Error found at the spot of ", CheckSpot, " *** ", "\r\n"))
         result = 1
 
+CARD_WAIT_MS = 10000   # time allowed for the operator to swipe the card
+
+def wait_card(name, tmo_ms=CARD_WAIT_MS):
+    """Wait for card data after 02-40.
+    The reader first answers 02-40 with 61-01 LCD message frames, and NGAT returns
+    as soon as that first frame arrives. Keep collecting data with DL.GetResponse()
+    until the expected frame (e.g. 02 00) shows up or the time runs out."""
+    pat = RX[_find_rx(name)]
+    deadline = _now_ms() + tmo_ms
+    while not any(_match(r, pat) for r in _last["rsp"]):
+        if _now_ms() > deadline:
+            break
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = None
+        if r is not None and vb_str(r).strip() != "":
+            chunk = " ".join(vb_str(r).upper().split())
+            DL.SetWindowText("Blue", "RX (late): " + chunk)
+            # a long card frame can arrive in pieces: join everything received after
+            # the command's own responses into one entry so the pattern can match
+            if len(_last["rsp"]) > _last.get("native", 0):
+                _last["rsp"][-1] = _last["rsp"][-1] + " " + chunk
+            else:
+                _last["rsp"].append(chunk)
+        else:
+            time.sleep(0.3)
+    return wait(name, 1, tmo_ms)
+
+def drain_rx():
+    """Discard leftover 61-01 LCD frames so they are not taken as the next response"""
+    for k in range(5):
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            return
+        if r is None or vb_str(r).strip() == "":
+            return
+
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: RD03000")
 try:
@@ -430,17 +472,19 @@ try:
         if vb_ne(result, 0):
             msgbox("Click OK --> Swipe ISO4909 (3T) card", 0)
             reset()
+            drain_rx()
             log("\r\n")
             log("--- 02-40, swipe non ICC card")
             send("02-40", tmo=5000)
-            result = wait("02 00", 1, 5000)
+            result = wait_card("02 00")
             pause(200)
             if truthy(vb_and(vb_ne(result, 0), vb_eq(readercheck, 3))):
-                result = wait("DFEE23_3T", 1, 5000)
+                result = wait_card("DFEE23_3T", 5000)
             if truthy(vb_and(vb_ne(result, 0), vb_eq(readercheck, 2))):
-                result = wait("DFEE23_2T", 1, 5000)
+                result = wait_card("DFEE23_2T", 5000)
         i = vb_num(i) + _t1_step
     reset()
+    drain_rx()
     log("\r\n")
     log("--- Set Source - All Internal")
     send("Set Source - All Internal", tmo=2000)

@@ -1,0 +1,6 @@
+TID:get temperature
+CMD:79 00
+EXR:
+TIMEOUT:6000
+PROTOCOL:IDG
+

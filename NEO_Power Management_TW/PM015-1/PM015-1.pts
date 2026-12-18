@@ -181,12 +181,15 @@ if batterystatus = 6 then
            result = 1
         else
            result = 0
+        end if
     else
        result = 0
+    end if
 else
    result = 0
    dl.addcomment vbcrlf & "Run this case when battery is LOW status..."
 end if
+End If
 
 End Sub
 
@@ -216,11 +219,15 @@ if batterystatus = 6 then
            result = 1
         else
            result = 0
+        end if
     else
        dl.addcomment vbcrlf & "Run this case when battery LED is solid red..."
+    end if
 else
    result = 0
        dl.addcomment vbcrlf & "Run this case when battery level is over 0xDA..."
+end if
+End If
 
 End Sub
 

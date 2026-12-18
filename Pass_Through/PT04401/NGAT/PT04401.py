@@ -175,8 +175,6 @@ def pause(ms=0):
 def msgbox(text, flags=0, title=""):
     flags = int(vb_num(flags)) & 7
     text = vb_str(text)
-    if flags in (3, 4):
-        text = text + "\r\n\r\n(OK = Yes, Cancel = No)"
     r = DL.ShowMessageBox(vb_str(title), text, 0)
     ok = (r == 1)
     if flags == 0: return 1
@@ -383,9 +381,9 @@ def tx_data(fmt=None): return " ".join(_last.get("tx", []))
 def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?\r\nOK = Yes, Cancel = No", 0) == 1:
+    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
         return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nOK = GR, Cancel = NEO1", 0) == 1:
+    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
         return "GR"
     return "NEO1"
 
@@ -400,12 +398,33 @@ authnMsg = ""
 ProjectName = "PT04401"
 MyInput = EMPTY
 
+def wait_new(name, ms):
+    """DL.ResetReceiveCounter + DL.WaitForSequence: only data that arrives from now on counts"""
+    pat = RX[_find_rx(name)]
+    got = []
+    end = time.time() + ms / 1000.0
+    while time.time() < end:
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = None
+        if r is not None and vb_str(r).strip() != "":
+            got.append(" ".join(vb_str(r).upper().split()))
+            DL.SetWindowText("Black", "RX: " + got[-1])
+            if _match(" ".join(got), pat):
+                DL.SetWindowText("Orange", "[" + name + "] received")
+                return 1
+        else:
+            time.sleep(0.2)
+    DL.SetWindowText("Black", "[" + name + "] not received within " + str(int(ms / 1000)) + " s")
+    return 0
+
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: PT04401")
 try:
     result = 1
     send("", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38", "H")
-    pause(3000)
+    pause(200)
     if vb_ne(result, 0):
         reset()
         log("--- Pass-Through - START")
@@ -414,8 +433,14 @@ try:
     if vb_ne(result, 0):
         reset()
         msgbox("Tap a CL card and then click OK", 0, "Test Step")
-        result = wait("Any resp", 1, 10000)
+        # Docklight: ResetReceiveCounter, then wait 10 s for NEW data only. wait() would match the
+        # START response of the last command, so poll for data that comes after the START instead.
+        result = wait_new("Any resp", 10000)
         ReverseResult(result)
+        if vb_eq(result, 0):
+            DL.SetWindowText("Red", "***** FAIL ***** Reader responded to the card tap, but it must not respond when only pass-through is enabled")
+        else:
+            DL.SetWindowText("Green", "No response to the card tap, as expected")
     if vb_ne(result, 0):
         MyInput = msgbox("Did you hear buzzer, see LEDs and/or LCD changes when card was tapped?", 4, "Test: PT04401")
     if vb_eq(MyInput, 6):

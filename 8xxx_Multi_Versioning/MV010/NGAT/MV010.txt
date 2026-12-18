@@ -1,0 +1,5 @@
+TID:Get User Experience
+CMD:09 0C
+EXR:
+TIMEOUT:10000
+PROTOCOL:IDG

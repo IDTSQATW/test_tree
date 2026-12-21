@@ -16,8 +16,11 @@ HDR = "56 69 56 4F 74 65 63 68 32 00"
 fail_log = []   # failed items, shown in the final summary
 
 # Docklight: wait 4000 ms for "02 08", then 2 x 2800 ms for a repeated "02 08" (must not come)
-AT_TIMEOUT = 4000 + 2800 + 2800
-AT_MAX_RESP = 3
+AT_FIRST_WAIT = 4000
+AT_REPEAT_WAIT = 2800 + 2800
+# (Changed 2026-12-21: one SendIOCommand waiting for 3 responses hung ~50 s on the real reader and its
+# 3 slots were filled by unrelated frames, so the 02 08 was missed. Now: send with 1 response, then
+# read the next frames with DL.GetResponse.)
 
 # AT command data (from ST109.ptp, without header/length/CRC)
 AT_CMD = {
@@ -100,6 +103,52 @@ def count_of(pattern, data):
     return len(re.findall(pattern_rx(pattern), data + " "))
 
 
+def _now_ms():
+    return time.time() * 1000.0
+
+
+def next_frames(t_end):
+    # Frames that arrive until t_end (ms), read one by one with DL.GetResponse
+    out = []
+    while _now_ms() < t_end:
+        try:
+            r = DL.GetResponse(200)
+        except Exception:
+            r = ""
+        r = " ".join(str(r).upper().split()) if r else ""
+        if r:
+            out.append(r)
+        else:
+            time.sleep(0.01)
+    return out
+
+
+def run_at(cmd):
+    # Docklight: SendSequence at / WaitForSequence("02 08", 1, 4000) / ResetReceiveCounter /
+    # 2 x WaitForSequence("02 08", 1, 2800) + ReverseResult. Returns (n first, n repeated)
+    pat = HDR + " 02 08"
+    t0 = _now_ms()
+    DL.SendIOCommand("IDG", AT_CMD[cmd], AT_FIRST_WAIT, 1)
+    first = responses()
+    # SendIOCommand does not clear the slots when nothing comes: a slot is only new if it came
+    # before the timeout (the 02 08 comes after ~2 s, the timeout byte of the command is 02)
+    if _now_ms() - t0 >= AT_FIRST_WAIT - 50:
+        first = []
+    n1 = count_of(pat, " ".join(first))
+    if n1 == 0:
+        first += next_frames(t0 + AT_FIRST_WAIT)
+        n1 = count_of(pat, " ".join(first))
+    for r in first:
+        if not has(pat, r):
+            DL.SetWindowText("Orange", "Other frame (not 02 08): " + r)
+    if n1 == 0:
+        return 0, 0
+    later = next_frames(_now_ms() + AT_REPEAT_WAIT)
+    for r in later:
+        DL.SetWindowText("Orange" if not has(pat, r) else "Red", "Frame after the 02 08: " + r)
+    return n1, count_of(pat, " ".join(later))
+
+
 def step(tid, expect, label=None):
     # Send a TID and check the response contains HDR + expect
     DL.SendCommand(tid)
@@ -143,13 +192,16 @@ def maintest(mode):
         DL.SetWindowText("Blue", "==================== [%d/%d] %s ====================" % (i + 1, len(rounds), cmd))
         try:
             DL.SetWindowText("Black", "Do not tap/swipe any card, waiting for the cmd timeout...")
-            DL.SendIOCommand("IDG", AT_CMD[cmd], AT_TIMEOUT, AT_MAX_RESP)
-            n = count_of(HDR + " 02 08", " ".join(responses()))
+            n1, n2 = run_at(cmd)
+            n = n1 + n2
             if n == 1:
                 DL.SetWindowText("Green", "[02 08] received once (no repeated timeout data): PASS")
             else:
                 if n == 0:
-                    item = "02 08 not received"
+                    item = "02 08 not received within %d ms" % AT_FIRST_WAIT
+                    # NGAT prints a reply that comes after "Get Response Failed", but the script cannot read it
+                    DL.SetWindowText("Red", "02 08 must come within %d ms (Docklight limit; normally ~2.2 s). "
+                                     "An RX shown after 'Get Response Failed' came too late." % AT_FIRST_WAIT)
                 else:
                     item = "02 08 received %d times" % n
                 DL.SetWindowText("Red", "[" + item + "]")

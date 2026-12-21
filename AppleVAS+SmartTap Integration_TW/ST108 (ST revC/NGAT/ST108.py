@@ -142,6 +142,19 @@ if result:
                 result = False
             time.sleep(2)
 
+# ---- Post-condition (added to the .pts 2026-12-21): USAT -> set DFEF04 back to 08.
+# Docklight sends it after the test (also when the test failed) without checking the response.
+if isUSAT:
+    section("C7-38, DFEF04 = 08")
+    try:
+        DL.SendCommand("C7-38, DFEF04 = 08")
+    except Exception as e:
+        # SendCommand can throw after a command that got no response: send the same bytes directly
+        DL.SetWindowText("Orange", "SendCommand failed (" + str(e) + "), sent with SendIOCommand")
+        DL.SendIOCommand("IDG", "C7 38 DF EF 04 01 08", 3000, 1)
+    DL.SetWindowText("Black", "C7-38 sent (response not checked)")
+    time.sleep(0.2)
+
 # ---------------- Result ----------------
 DL.SetWindowText("Black", "")
 DL.SetWindowText("Black", "---------- END OF TEST ----------")

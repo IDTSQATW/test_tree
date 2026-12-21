@@ -344,15 +344,32 @@ def send(name, param=None, fmt=None, tmo=None):
         try: DL_OnSend()
         except Exception as e: warn("DL_OnSend: " + str(e))
     t0 = _now_ms()
+    used_io = (body != tmpl)
     if body != tmpl:
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
+    # Response time: use NGAT's own "Time Spent" (DL.nSpentTime) for SendCommand.
+    # The stopwatch above also counts NGAT's work after the RX (logging etc.),
+    # e.g. Time Spent 69 ms was measured as 83 ms. The required limits are NOT changed.
+    if not used_io:
+        try:
+            ns = int(DL.nSpentTime)
+            # 0 is a valid value: NGAT prints "Time Spent:0MS" when the reply comes in < 1 ms
+            if ok and 0 <= ns <= ms:
+                ms = ns
+        except Exception:
+            pass
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:

@@ -182,7 +182,7 @@ if result:
         ("Tag DFEF4C/ DFEF4D_Android phone", [DFEF4D + "?? ?? ?? ?? ??"]),
     ] + COMMON
     APPLE = "Click OK --> Tap ApplePay w/ Blackboard card (iPhone_AOU1264501 w/ Camden University card)"
-    GOOGLE = "Click OK --> Tap GooglePay w/ Blackboard card (Samsung S6_SQA160906001 w/ IDTech1 Customer card)"
+    GOOGLE = "Click OK --> Tap GooglePay w/ Blackboard card (Samsung mobile phone w/ IDTechX Customer card)"
     # (prompt, tid, checks)
     ROUNDS = [
         (APPLE, "02-40 w/ AppleVAS -- VAS or PAY" + sfx, APPLE_CHECKS),

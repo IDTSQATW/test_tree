@@ -516,6 +516,7 @@ def send(name, param=None, fmt=None, tmo=None):
     for attempt in range(2):
         try:
             ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+            ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
             break
         except Exception as e:
             DL.SetWindowText("Orange", "Send error on [" + key + "]: " + str(e))
@@ -525,6 +526,10 @@ def send(name, param=None, fmt=None, tmo=None):
                 warn("[" + key + "] could not be sent after reconnecting")
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:

@@ -21,6 +21,13 @@ RX = {
     "Poll Response": "56 69 56 4F 74 65 63 68 32 00 01 00 00 00 12 53",
     "Cancel Transaction Response": "56 69 56 4F 74 65 63 68 32 00 05 00 00 00 D8 A2",
 }
+# SendIOCommand timeout per TID (same as TIMEOUT: in AC018.txt), used if SendCommand throws
+TID_TIMEOUT = {
+    "Poll on Demand": 10000,
+    "Activate Transaction": 5000,
+    "Activate Transaction (02-40)": 5000,
+    "Cancel Transaction": 10000,
+}
 RX_ORDER = ["Poll Response", "Cancel Transaction Response"]
 
 # =====================================================================
@@ -321,11 +328,23 @@ def send(name, param=None, fmt=None, tmo=None):
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
+        try:
+            ok = DL.SendCommand(tid)
+        except Exception as e:
+            # NGAT SendCommand can throw NullReference (seen in this test on the real reader):
+            # send the same bytes with SendIOCommand, same timeout as in the .txt
+            DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "), sent with SendIOCommand")
+            ok = DL.SendIOCommand("IDG", body, TID_TIMEOUT.get(tid, 5000), 1)
+            ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:
@@ -410,12 +429,32 @@ try:
     if vb_ne(result, 0):
         reset()
         log("--- Activate Transaction")
-        send(" Activate Transaction")
-        pause(50)
+        # Test purpose: cancel a transaction that is still running.
+        # Docklight sends 02-01, pauses 50 ms and sends 05-01 (the reader is still waiting for a card).
+        # A normal NGAT send would block until the reader times out (02-08 after 10 s), and the
+        # cancel would then go to an idle reader. So 02-01 is sent with a 50 ms response timeout
+        # ("Get Response Failed" is expected here) and 05-01 follows right away.
+        tid, body, frame = SEQ["Activate Transaction"]
+        DL.SetWindowText("Blue", "NOTE: no response is expected for 02-01 (reader waits for a card); 05-01 follows after 50 ms")
+        t_at = _now_ms()
+        DL.SendIOCommand("IDG", body, 50, 1)
+        left = 50 - (_now_ms() - t_at)
+        if left > 0:
+            pause(left)
         reset()
         log("--- Cancel Transaction")
-        send(" Cancel Transaction", tmo=10000)
+        t_cancel = _now_ms()
+        log("02-01 -> 05-01: %d ms" % int(t_cancel - t_at))
+        # SendCommand throws (NullReference) right after a SendIOCommand that got no response,
+        # so 05-01 is sent with SendIOCommand too (10 s, as the Docklight wait)
+        tid_c, body_c, frame_c = SEQ["Cancel Transaction"]
+        ok_c = DL.SendIOCommand("IDG", body_c, 10000, 1)
+        _last.update(tid=tid_c, name="Cancel Transaction", rsp=_resp_list(), ok=ok_c, ms=None)
         result = wait("Cancel Transaction Response", 1, 10000)
+        if vb_ne(result, 0) and (t_cancel - t_at) > 5000:
+            # the reader times out the 02-01 after 10 s (02-08): only an early cancel tests the purpose
+            DL.SetWindowText("Red", "05-01 was sent %d ms after 02-01, the transaction may not be running anymore" % int(t_cancel - t_at))
+            result = 0
     log("\r\n")
     PrintMyResult(result)
 except SystemExit:

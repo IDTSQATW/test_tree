@@ -338,6 +338,7 @@ def send(name, param=None, fmt=None, tmo=None):
             # SendIOCommand kept working. 1 response expected.
             io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
             ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+            ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
             break
         except Exception as e:
             # NGAT raises an error when the reader connection is lost (e.g. reader rebooting):
@@ -349,6 +350,10 @@ def send(name, param=None, fmt=None, tmo=None):
                 warn("Send [" + key + "] failed after reconnect")
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:

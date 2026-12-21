@@ -3,11 +3,6 @@ import time
 RetOfStep = True
 Result= True
 
-Key='0123456789abcdeffedcba9876543210'
-MacKey='0123456789abcdeffedcba9876543210'
-PAN=''
-strKey = '0123456789ABCDEFFEDCBA9876543210'
-
 MIN_TIMEOUT = 1000
 # Docklight send sequences:  name -> (TID in AC017.txt, command body, original frame)
 SEQ = {
@@ -316,15 +311,21 @@ def send(name, param=None, fmt=None, tmo=None):
         try: DL_OnSend()
         except Exception as e: warn("DL_OnSend: " + str(e))
     t0 = _now_ms()
+    _last["t0"] = t0
     if body != tmpl:
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:
@@ -341,7 +342,10 @@ def send(name, param=None, fmt=None, tmo=None):
     return ok
 
 def wait(name, count=1, tmo=None):
-    """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
+    """DL.WaitForSequence replacement: checks the responses of the last sent TID.
+    The reader may send other frames first (e.g. 61-01 UI messages before 03-00),
+    so when the expected frame is not in the stored responses, keep reading
+    DL.GetResponse() until tmo ms after the send (Docklight wait time)."""
     key = _find_rx(name)
     if key is None:
         warn("Receive sequence not found: [" + vb_str(name) + "]")
@@ -350,12 +354,24 @@ def wait(name, count=1, tmo=None):
     if _last["tid"] is None:
         DL.SetWindowText("Orange", "No command sent before waiting for [" + key + "]")
         return 0
-    rsp = _last["rsp"]
-    hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
-    idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
-    if ok and len(hit) >= int(vb_num(count)):
-        # response time is NOT enforced (only the data is checked)
+    rsp = list(_last["rsp"])
+    hit = [r for r in rsp if _match(r, pat)]
+    if len(hit) < int(vb_num(count)) and tmo is not None:
+        t_end = _last.get("t0", _now_ms()) + vb_num(tmo)
+        while len(hit) < int(vb_num(count)) and _now_ms() < t_end:
+            try:
+                r = DL.GetResponse()
+            except Exception:
+                r = ""
+            r = " ".join(vb_str(r).upper().split()) if r else ""
+            if r:
+                rsp.append(r)
+                if _match(r, pat):
+                    hit.append(r)
+            else:
+                time.sleep(0.05)
+        _last["rsp"] = rsp
+    if len(hit) >= int(vb_num(count)):
         DL.SetWindowText("Green", "[" + key + "] received")
         return 1
     DL.SetWindowText("Orange", "[" + key + "] not received")
@@ -388,22 +404,39 @@ def ask_reader_type():
         return "GR"
     return "NEO1"
 
+
+
 # =====================================================================
 #  Converted from AC017.pts
+#  02-01 with reader timeout 0A (10 s): no card is presented, the reader must answer 02-08 (time out)
 # =====================================================================
 result = 1
 errCnt = 0
-Prompting = ["OFF", "ON"]
-authn = 1
-authnMsg = ""
 ProjectName = "AC017"
+prompt2 = ""
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: AC017")
 try:
-    pass
+    if vb_ne(result, 0):
+        log("--- Poll on Demand")
+        send(" Poll on Demand")
+        result = wait("Poll Response", 1, 10000)
+    if vb_ne(result, 0):
+        prompt2 = cat(prompt2, "Wait 10 seconds for a time out response")
+        result = msgbox(prompt2, 0, "Advanced PassThrough")
+    if vb_ne(result, 0):
+        log("--- Activate Transaction")
+        # the 02-08 reply comes after about 10-11 s (Docklight log: 11.1 s);
+        # TIMEOUT 14000 in AC017.txt, and wait() keeps reading GetResponse up to 14 s after the send
+        send(" Activate Transaction")
+        result = wait("Time Out Response", 1, 14000)
+    log("\r\n")
+    PrintMyResult(result)
+    log("---------- END OF TEST ----------")
 except SystemExit:
     pass
-if not truthy(result):
-    fail("Final result = FAILED")
+except Exception as e:
+    fail("Script error: " + str(e))
+    result = 0
 summary()

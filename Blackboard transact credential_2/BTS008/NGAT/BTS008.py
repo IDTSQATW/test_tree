@@ -102,18 +102,7 @@ isNEO2 = (DL.ShowMessageBox("", "Is this NEO2 platform or later", 0) == 1)
 DL.SetWindowText("Black", "readerType = " + ("NEO2" if isNEO2 else "not NEO2"))
 result = True
 
-# ---- Pre-condition: a NEO2 reader must already have the transact keys (OK = Yes, Cancel = No)
-hasKeys = True
-if isNEO2:
-    hasKeys = (DL.ShowMessageBox("", "Did reader has transact keys already?", 0) == 1)
-
-if not hasKeys:
-    DL.SetWindowText("Red", "Please check first...")
-    DL.SetWindowText("Red", "1) Is the reader GR or NEO2 platform?")
-    DL.SetWindowText("Red", "2) Does reader has transact keys already?")
-    DL.fails = DL.fails + 1
-    fail_log.append("[Pre-check] Reader has no transact keys, test not run")
-    result = False
+# ---- Pre-condition (the "Did reader has transact keys already?" question was removed from the .pts 2026-12-21)
 
 if result:
     section("Data Encrypt disable")

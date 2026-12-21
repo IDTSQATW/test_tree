@@ -335,11 +335,16 @@ def send(name, param=None, fmt=None, tmo=None):
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:
@@ -426,9 +431,84 @@ r7 = EMPTY
 r8 = EMPTY
 r9 = EMPTY
 
+# Group 8E defaults for VP6300 USAT: "NEO 2 IDG Supplement for VP6300 (USAT) v1.0.27 Draft",
+# C.7 Smart Tap (Group 8E) Configuration Tags, Table 15. None = "--" in the table (no default value):
+# the value is only logged, not checked.
+USAT_8E = [
+    ("DFEE2D", "Group Number", "8E"),
+    ("DFEE3B", "Collector ID", "00 BC 61 4E"),
+    ("DFEE3C", "Store Location", None),
+    ("DFEE3D", "Terminal ID", None),
+    ("DFEF25", "Merchant Name", None),
+    ("DFED01", "Merchant Category", None),
+    ("DFED02", "POS Capabilities Bitmaps", "00 00 00 00 01"),
+    ("DFED03", "Retry Times", None),
+    ("DFED04", "Select OSE support", "01"),
+    ("DFED05", "Skip Second Select support", "01"),
+    ("DFED06", "Stop Payment if Smart Tap 2.1 failed support", None),
+    ("DFED07", "Pre-Signed support", None),
+    ("DFED27", "Delimiter for Service Objects", "0D"),
+    ("DFED28", "Service Type Requests", None),   # no default in the USAT project (user, 2026-12-21)
+    ("DFEF77", "Enable/Disable Multiple Service Objects", None),
+]
+
+def _tlv_parse(b):
+    """BER-TLV list of the IDG data field -> {tag hex: value hex}"""
+    out = {}
+    i = 0
+    while i < len(b):
+        t0 = i
+        i += 1
+        if (b[t0] & 0x1F) == 0x1F:
+            while i < len(b) and (b[i] & 0x80):
+                i += 1
+            i += 1
+        if i >= len(b):
+            break
+        tag = "".join("%02X" % x for x in b[t0:i])
+        ln = b[i]; i += 1
+        if ln & 0x80:
+            n = ln & 0x7F
+            ln = 0
+            for x in b[i:i + n]:
+                ln = (ln << 8) | x
+            i += n
+        out[tag] = " ".join("%02X" % x for x in b[i:i + ln])
+        i += ln
+    return out
+
+def usat_check_8e():
+    """Check the 03-06 reply (group 8E) against USAT_8E. Returns 1 = PASS, 0 = FAIL"""
+    pat = RX[_find_rx("03 00")]
+    rsp = [r for r in _last["rsp"] if _match(r, pat)]
+    if not rsp:
+        DL.SetWindowText("Red", "Group 8E: no 03-06 reply with status 00")
+        return 0
+    fr = [int(x, 16) for x in rsp[0].split()]
+    ln = (fr[12] << 8) | fr[13]
+    tags = _tlv_parse(fr[14:14 + ln])
+    ok = 1
+    log("\r\n--- Group 8E check (NEO 2 IDG Supplement for VP6300 (USAT) v1.0.27, Table 15)")
+    for tag, name, exp in USAT_8E:
+        got = tags.get(tag)
+        shown = "not present" if got is None else ("(empty)" if got == "" else got)
+        if exp is None:
+            DL.SetWindowText("Blue", "Tag %s %s = %s (no default in the document: not checked)" % (tag, name, shown))
+        elif got == exp:
+            DL.SetWindowText("Green", "Tag %s %s = %s -> OK" % (tag, name, shown))
+        else:
+            DL.SetWindowText("Red", "Tag %s %s = %s, expected %s -> FAIL" % (tag, name, shown, exp))
+            ok = 0
+    return ok
+
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: ST107")
-readerType = ask_reader_type()
+# Added: USAT project -> check group 8E against the VP6300 (USAT) IDG supplement only
+usat = DL.ShowMessageBox("", "Is this a USAT project (VP6300/ VP632X)", 0) == 1
+if usat:
+    readerType = "USAT"
+else:
+    readerType = ask_reader_type()
 log("readerType = " + readerType)
 try:
     if truthy(vb_or(vb_eq(readerType, "GR"), vb_eq(readerType, "NEO1"))):
@@ -449,13 +529,15 @@ try:
         reset()
         log("\r\n")
         log("--- Get config")
-        if vb_ne(readerType, "NEO2"):
+        if vb_ne(readerType, "NEO2") and not usat:
             send("03-06")
         else:
             send("03-06 (NEO2)", tmo=3000)
         result = wait("03 00", 1, 3000)
         pause(500)
-    if vb_ne(result, 0):
+    if usat and vb_ne(result, 0):
+        result = usat_check_8e()
+    elif vb_ne(result, 0):
         r1 = wait("DFEE3B", 1, 3000)
         r2 = wait("DFEE3C", 1, 3000)
         r3 = wait("DFEE3D", 1, 3000)

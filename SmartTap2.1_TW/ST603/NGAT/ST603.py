@@ -384,11 +384,16 @@ def send(name, param=None, fmt=None, tmo=None):
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:

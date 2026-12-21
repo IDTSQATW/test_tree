@@ -40,6 +40,15 @@ RX = {
     "FFEE1F_MifareSmartMX_1K": "FF EE 1F 04 20 6A 82 01",
     "DFEE02": "DF EE 02 04",
 }
+# SendIOCommand timeout per TID (same as TIMEOUT: in AC014.txt), used if SendCommand throws
+TID_TIMEOUT = {
+    "77-05": 5000,
+    "Poll on Demand": 10000,
+    "Burst Off": 10000,
+    "Burst Off (NEO2)": 10000,
+    "Activate Transaction (02-40)": 5000,
+    "Activate Transaction (02-40) - timeout 00": 5000,
+}
 RX_ORDER = ["Burst Mode Response", "Poll Response", "02 0A", "FFEE1F_Mifare_1k", "FFEE1F_Mifare_4k", "FFEE1F_MifarePlus_2k", "FFEE1F_DesFireD40", "FFEE1F_DesFireEV1_2k", "FFEE1F_DesFireEV1_4k", "FFEE1F_DesFireEV2_2k", "FFEE1F_Ultralight_32Byte", "FFEE1F_Ultralight_64Byte", "FFEE1F_Ultralight", "FFEE1F_UltralightC", "FFEE1F_UltralightEV1", "FFEE1F_NFC_Tag203", "FFEE1F_MifareSmartMX_4K", "FFEE1F_MifareSmartMX_1K", "DFEE02"]
 
 # =====================================================================
@@ -340,11 +349,23 @@ def send(name, param=None, fmt=None, tmo=None):
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
+        try:
+            ok = DL.SendCommand(tid)
+        except Exception as e:
+            # NGAT SendCommand can throw NullReference after the reader reboots (77-05 before card 16):
+            # send the same bytes with SendIOCommand, same timeout as in the .txt
+            DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "), sent with SendIOCommand")
+            ok = DL.SendIOCommand("IDG", body, TID_TIMEOUT.get(tid, 5000), 1)
+            ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:
@@ -432,6 +453,11 @@ readerType = ask_reader_type()
 log("readerType = " + readerType)
 try:
     readercheck = msgbox("Is this VP3300 reader?", 4)
+    # NGAT only (not in AC014.pts): if the reader has an LCD, the operator checks the LCD text after each tap
+    lcdcheck = msgbox("Does the reader have an LCD?", 4)
+    hasLCD = vb_eq(lcdcheck, 6)
+    log("LCD check: " + ("ON" if hasLCD else "OFF (no LCD)"))
+    errorCounter3 = 0
     if vb_ne(result, 0):
         reset()
         log(cat("--- Burst Off *** ", readerType))
@@ -550,6 +576,15 @@ try:
             errorCounter2 = vb_add(errorCounter2, 1)
         else:
             log("==> Error code(FFEE1F/ DFEE02): PASS")
+        if hasLCD:
+            # NGAT only: ask the operator whether the LCD text after this tap is correct
+            lcdok = msgbox(cat("Card = ", card, "\r\nIs the text on the LCD correct?"), 4)
+            if vb_eq(lcdok, 6):
+                log("==> LCD text: PASS")
+            else:
+                log("==> LCD text incorrect (operator answered No)")
+                errorCounter3 = errorCounter3 + 1
+                result = 0
         pause(500)
         i = vb_num(i) + _t1_step
     log(cat("\r\n", "\r\n", "----------------------------------------------------------------------"))
@@ -558,6 +593,9 @@ try:
         result = 0
     if vb_ne(errorCounter2, 0):
         log(cat("\r\n", "\r\n", "Found ", errorCounter2, " FFEE1F data error. Please check the log file for details."))
+        result = 0
+    if vb_ne(errorCounter3, 0):
+        log(cat("\r\n", "\r\n", "Found ", errorCounter3, " LCD text error (operator answered No). Please check the log file for details."))
         result = 0
     log("\r\n")
 except SystemExit:

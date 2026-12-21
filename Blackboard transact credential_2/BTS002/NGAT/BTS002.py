@@ -142,7 +142,7 @@ if result:
     DL.SetWindowText("Black", "")
     DL.SetWindowText("Blue", "==================== [1/1] " + cmd + " ====================")
     try:
-        DL.ShowMessageBox("Card", "Click OK --> Tap GooglePay w/ Blackboard card (Samsung S6_SQA160906001 w/ IDTech1 Customer card)", 0)
+        DL.ShowMessageBox("Card", "Click OK --> Tap GooglePay w/ Blackboard card (Samsung mobile phone w/ IDTechX Customer card)", 0)
         DL.SendCommand(cmd)
         data = " ".join(responses())
         missing = [name for name, pat in CHECKS if not has(pat, data)]

@@ -214,9 +214,6 @@ End Function
 '------------------------------------------------------------
 'TEST BEGINS
 '------------------------------------------------------------Pre-condition
-if readerType = "NEO2" then readercheck = msgbox("Did reader has transact keys already?", vbyesno)
-
-if readerType <> "NEO2" or readercheck = 6 then
 If result <> 0 Then
    dl.resetreceivecounter
    DL.AddComment "--- Data Encrypt disable"
@@ -359,13 +356,6 @@ If result <> 0 Then
    next
    if countf <> 0 then result = 0
 End If
-
-else
-   DL.AddComment vbcrlf & "Please check first..."
-   DL.AddComment vbcrlf & "1) Is the reader GR or NEO2 platform?"
-   DL.AddComment vbcrlf & "2) Does reader has transact keys already?"
-   result = 0
-end if
 '------------------------------------------------------------
 DL.AddComment vbCrLf
 '============================================================

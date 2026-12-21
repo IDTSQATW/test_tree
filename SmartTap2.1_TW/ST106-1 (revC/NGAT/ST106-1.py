@@ -350,11 +350,16 @@ def send(name, param=None, fmt=None, tmo=None):
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:
@@ -389,6 +394,26 @@ def wait(name, count=1, tmo=None):
         DL.SetWindowText("Green", "[" + key + "] received")
         return 1
     DL.SetWindowText("Orange", "[" + key + "] not received")
+    return 0
+
+def wait_new(name, tmo):
+    """Second DL.WaitForSequence after DL.ResetReceiveCounter: only frames that arrive
+    from now on count (the reply already received must not be counted again)"""
+    key = _find_rx(name)
+    pat = RX[key]
+    t_end = _now_ms() + tmo
+    while _now_ms() < t_end:
+        try:
+            r = DL.GetResponse(200)
+        except Exception:
+            r = ""
+        r = " ".join(vb_str(r).upper().split()) if r else ""
+        if r and _match(r, pat):
+            DL.SetWindowText("Orange", "[" + key + "] received again: " + r)
+            return 1
+        if not r:
+            time.sleep(0.01)
+    DL.SetWindowText("Green", "[" + key + "] not received again within " + str(tmo) + " ms (expected)")
     return 0
 
 def reset(*a):
@@ -461,7 +486,7 @@ def maintest():
                         result = wait("02 08", 1, 5000)
                         if vb_ne(result, 0):
                             reset()
-                            result = wait("02 08", 1, 5000)
+                            result = wait_new("02 08", 5000)
                             ReverseResult(result)
                 if vb_ne(result, 0):
                     reset()
@@ -471,7 +496,7 @@ def maintest():
                     result = wait("02 08", 1, 5000)
                     if vb_ne(result, 0):
                         reset()
-                        result = wait("02 08", 1, 5000)
+                        result = wait_new("02 08", 5000)
                         ReverseResult(result)
             k = vb_num(k) + _t1_step
 

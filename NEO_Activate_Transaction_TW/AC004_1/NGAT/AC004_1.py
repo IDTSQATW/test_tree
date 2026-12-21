@@ -352,11 +352,16 @@ def send(name, param=None, fmt=None, tmo=None):
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:
@@ -456,11 +461,21 @@ try:
         log("--- Check if the reader has data key (This case should remove data key)")
         if vb_ne(readerType, "NEO2"):
             send("81-02", tmo=2000)
+            # "81-02 data key" = the response of a reader WITHOUT a data key (FF FF ...)
             result = wait("81-02 data key", 1, 2000)
+            if vb_eq(result, 0):
+                DL.SetWindowText("Red", "81-02: the reader has a data key (or no valid response). "
+                                 "This test needs a reader WITHOUT a data key: remove the data key and run again.")
         elif vb_eq(readerType, "NEO2"):
             send("81-0C", tmo=1000)
+            # "81-0C data key" (02 00 00 in the response) = the reader HAS a data key
             result = wait("81-0C data key", 1, 1000)
             ReverseResult(result)
+            if vb_eq(result, 0):
+                DL.SetWindowText("Red", "81-0C: the reader has a data key (02 00 00 found in the response). "
+                                 "This test needs a reader WITHOUT a data key: remove the data key and run again.")
+            else:
+                log("81-0C: no data key in the reader -> OK")
         pause(200)
     if vb_ne(result, 0):
         reset()

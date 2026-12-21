@@ -151,7 +151,13 @@ if result:
         DL.SetWindowText("Black", "")
         DL.SetWindowText("Blue", "==================== [%d/%d] %s ====================" % (i + 1, len(CARD_CMDS), cmd))
         try:
-            DL.ShowMessageBox("Card", "Click OK --> Tap UID2: 04 96 8F 2A AB 1D 90 card", 0)
+            # OK = send the command and tap the card; No / Cancel = stop the test with FAIL (nothing is sent)
+            if DL.ShowMessageBox("Card", "Click OK, then tap UID2: 04 96 8F 2A AB 1D 90 card\r\n(No = stop the test: FAIL)", 0) != 1:
+                DL.SetWindowText("Red", "Operator chose No: test stopped")
+                fail_log.append("[" + cmd + "] Operator chose No, test stopped")
+                DL.fails = DL.fails + 1
+                result = False
+                break
             DL.SendCommand(cmd)
             data = " ".join(responses())
             missing = [name for name, pat in CHECKS if not has(pat, data)]

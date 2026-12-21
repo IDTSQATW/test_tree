@@ -328,11 +328,16 @@ def send(name, param=None, fmt=None, tmo=None):
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:
@@ -411,6 +416,46 @@ r1 = EMPTY
 r2 = EMPTY
 readercheck = EMPTY
 
+def _rx_has(rsp, name):
+    pat = RX[_find_rx(name)]
+    return any(_match(r, pat) for r in rsp)
+
+def cancel_test(cmd):
+    """Docklight: SendSequence cmd, pause 500, SendSequence "05-01",
+    r1 = WaitForSequence("05 00", 1, 3000), r2 = WaitForSequence("02 08", 1, 7000).
+    The reader does not answer cmd (it waits for a card), so DL.SendCommand would block for the
+    TIMEOUT of the .txt and 05-01 would go out too late. Send cmd with SendIOCommand and a 500 ms
+    timeout (= the 500 ms pause), then 05-01 with SendIOCommand (SendCommand can fail after a
+    command that got no response). Returns (r1, r2)."""
+    seen = []
+    tid, body, frame = SEQ[_find_seq(cmd)]
+    DL.SetWindowText("Blue", "TX " + cmd + " (no reply expected, 05-01 follows after 500 ms)")
+    DL.SendIOCommand("IDG", body, 500, 1)
+    tid, body, frame = SEQ[_find_seq("05-01")]
+    DL.SendIOCommand("IDG", body, 3000, 1)
+    rsp = _resp_list()
+    seen += rsp
+    r1 = 1 if _rx_has(rsp, "05 00") else 0
+    DL.SetWindowText("Green" if r1 else "Orange", "[05 00] " + ("received" if r1 else "not received"))
+    # 02 08 must NOT come: it would mean the transaction was not cancelled
+    r2 = 1 if _rx_has(seen, "02 08") else 0
+    t_end = _now_ms() + 7000
+    while not r2 and _now_ms() < t_end:
+        try:
+            r = DL.GetResponse(200)
+        except Exception:
+            r = ""
+        r = " ".join(vb_str(r).upper().split()) if r else ""
+        if r and _match(r, RX[_find_rx("02 08")]):
+            r2 = 1
+        elif not r:
+            time.sleep(0.01)
+    if r2:
+        DL.SetWindowText("Red", "[02 08] received: the transaction was not cancelled")
+    else:
+        DL.SetWindowText("Green", "[02 08] not received within 7000 ms (expected)")
+    return r1, r2
+
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: ST100")
 readerType = ask_reader_type()
@@ -454,11 +499,7 @@ try:
             reset()
             log("\r\n")
             log(cat("--- cmd ", cmd))
-            send(cmd)
-            pause(500)
-            send("05-01", tmo=3000)
-            r1 = wait("05 00", 1, 3000)
-            r2 = wait("02 08", 1, 7000)
+            r1, r2 = cancel_test(cmd)
             if truthy(vb_or(vb_eq(r1, 0), vb_eq(r2, 1))):
                 result = 0
             pause(500)

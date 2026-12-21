@@ -325,11 +325,16 @@ def send(name, param=None, fmt=None, tmo=None):
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     else:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:
@@ -368,6 +373,42 @@ def wait(name, count=1, tmo=None):
 
 def reset(*a):
     return None
+
+def send_nowait(name):
+    """Start a transaction (02-01/02-40) without waiting for its result.
+    Docklight sends and goes on at once (swipe prompt); a normal NGAT send blocks
+    for the whole TID timeout, so the prompt came only after the reader had timed out.
+    Send with a 1 s timeout ('Get Response Failed' is expected), then use poll_rx()."""
+    key = _find_seq(name)
+    tid, body, frame = SEQ[key]
+    DL.SetWindowText("Blue", "NOTE: no response yet is expected here (the reader waits for the card)")
+    ok = DL.SendIOCommand("IDG", body, 1000, 1)
+    _last.update(tid=tid, name=key, rsp=_resp_list(), ok=ok, ms=None)
+    return ok
+
+def poll_rx(name, ms):
+    """Wait up to ms for a receive sequence that comes without a new command (card swipe/tap):
+    checks what was received since the last send, then polls DL.GetResponse()."""
+    key = _find_rx(name)
+    pat = RX[key]
+    data = " ".join([r for r in _last["rsp"] if r])
+    t_end = _now_ms() + vb_num(ms)
+    while not _match(data, pat) and _now_ms() < t_end:
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = ""
+        if r and vb_str(r).strip():
+            data = (data + " " + " ".join(vb_str(r).upper().split())).strip()
+        else:
+            time.sleep(0.2)
+    # keep what was collected, so a later poll_rx() still sees it
+    _last["rsp"] = [data] if data else []
+    if _match(data, pat):
+        DL.SetWindowText("Green", "[" + key + "] received")
+        return 1
+    DL.SetWindowText("Orange", "[" + key + "] not received in %d s" % int(vb_num(ms) / 1000))
+    return 0
 
 def rx_peek(pos, fmt=None):
     b = _last.get("rx", [])
@@ -436,13 +477,14 @@ try:
             reset()
             log("\r\n")
             log(cat("--- Activate Transaction >>> ", cmd))
-            send(cmd, tmo=4000)
+            # the reader answers only after the swipe, so do not block on the send
+            send_nowait(cmd)
             msgbox("Swipe card via abnormal method (Failed) --> Click OK", 0)
-            result = wait("02 00", 1, 4000)
+            result = poll_rx("02 00", 4000)
             if vb_eq(result, 0):
                 reset()
                 msgbox("Click OK --> Tap bank card", 0)
-                result = wait("02 23", 1, 5000)
+                result = poll_rx("02 23", 5000)
                 pause(1000)
             else:
                 reset()

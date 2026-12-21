@@ -244,6 +244,13 @@ if result <> 0 then
    next
 end if
 
+if usatcheck = 6 then
+   dl.resetreceivecounter
+   DL.AddComment "--- C7-38, DFEF04 = 08"
+   DL.SendSequence "C7-38, DFEF04 = 08"
+   dl.pause 200
+end if
+
 DL.AddComment vbCrLf
 '============================================================
 DL.AddComment "---------- END OF TEST ----------" & vbCrLf

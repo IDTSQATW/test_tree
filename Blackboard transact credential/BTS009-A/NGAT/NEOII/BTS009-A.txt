@@ -65,3 +65,7 @@ PROTOCOL:IDG
 MSG:Tap GooglePay w/ Blackboard card (SQA160906001 w/ IDTech1 Customer card)...
 EXR:02 00
 TIMEOUT:120000
+
+TID:Data Encrypt Enable (ALL)
+CMD:C7 36 03
+EXR:C7 00 00 00

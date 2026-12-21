@@ -50,6 +50,40 @@ RX = {
     "04 00": "56 69 56 4F 74 65 63 68 32 00 04 00 00 00",
     "02 08": "56 69 56 4F 74 65 63 68 32 00 02 08",
 }
+# SendIOCommand timeout per TID (same as TIMEOUT: in VAS101.txt)
+TID_TIMEOUT = {
+    "04-F0": 5000,
+    "Cancel Transaction": 5000,
+    "ACT - VAS Only 0201": 5000,
+    "ACT - VAS Only 0201 (NEO2)": 5000,
+    "ACT - VAS Only 0240": 5000,
+    "ACT - VAS Only 0240 (NEO2)": 5000,
+    "ACT - VAS OR Pay 0201": 5000,
+    "ACT - VAS OR Pay 0201 (NEO2)": 5000,
+    "ACT - VAS OR Pay 0240": 5000,
+    "ACT - VAS OR Pay 0240 (NEO2)": 5000,
+    "ACT - VAS AND Pay 0201": 5000,
+    "ACT - VAS AND Pay 0201 (NEO2)": 5000,
+    "ACT - VAS AND Pay 0240": 5000,
+    "ACT - VAS AND Pay 0240 (NEO2)": 5000,
+    "ACT - Pay Only 0201": 5000,
+    "ACT - Pay Only 0201 (NEO2)": 5000,
+    "ACT - Pay Only 0240": 5000,
+    "ACT - Pay Only 0240 (NEO2)": 5000,
+    "ACT - VAS URL Only Protocol 0201": 5000,
+    "ACT - VAS URL Only Protocol 0201 (NEO2)": 5000,
+    "ACT - VAS URL Only Protocol 0240": 5000,
+    "ACT - VAS URL Only Protocol 0240 (NEO2)": 5000,
+    "Clear Merchant 1": 5000,
+    "Clear Merchant 2": 5000,
+    "Clear Merchant 3": 5000,
+    "Clear Merchant 4": 5000,
+    "Clear Merchant 5": 5000,
+    "Clear Merchant 6": 5000,
+    "Set Merchant 4 - pass.com.apple.wallet.dev_Panera": 3000,
+    "Poll on demand": 3000,
+    "Auto poll": 3000,
+}
 RX_ORDER = ["05 00", "01 00", "04 00", "02 08"]
 
 # =====================================================================
@@ -350,11 +384,18 @@ def send(name, param=None, fmt=None, tmo=None):
         # parameterised command (?? filled at run time): raw IDG send, 1 response
         io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
         ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
+        # NGAT SendCommand said "Test Case Name ... is not found!" for TIDs that ARE in VAS101.txt
+        # (2026-12-21) and sent nothing: send the same bytes with SendIOCommand, timeout = TIMEOUT of the .txt
+        ok = DL.SendIOCommand("IDG", body, TID_TIMEOUT.get(tid, 5000), 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     ms = _now_ms() - t0
     rsp = _resp_list()
+    if not ok:
+        # no response: do not use the slots of the previous command
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
     _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
     if "DL_OnReceive" in globals():
         for r in rsp:
@@ -432,6 +473,26 @@ cmd = EMPTY
 k = EMPTY
 r = EMPTY
 
+def wait_new(name, tmo):
+    """Second DL.WaitForSequence after DL.ResetReceiveCounter: only frames that arrive
+    from now on count (the 02 08 already received must not be counted again)"""
+    key = _find_rx(name)
+    pat = RX[key]
+    t_end = _now_ms() + tmo
+    while _now_ms() < t_end:
+        try:
+            r = DL.GetResponse(200)
+        except Exception:
+            r = ""
+        r = " ".join(vb_str(r).upper().split()) if r else ""
+        if r and _match(r, pat):
+            DL.SetWindowText("Orange", "[" + key + "] received again: " + r)
+            return 1
+        if not r:
+            time.sleep(0.01)
+    DL.SetWindowText("Green", "[" + key + "] not received again within " + str(tmo) + " ms (expected)")
+    return 0
+
 def maintest():
     global cmd, k, result
     k = 1
@@ -459,7 +520,7 @@ def maintest():
             result = wait("02 08", 1, 5000)
             if vb_ne(result, 0):
                 reset()
-                result = wait("02 08", 1, 5000)
+                result = wait_new("02 08", 5000)
                 ReverseResult(result)
         if vb_ne(result, 0):
             reset()
@@ -472,7 +533,7 @@ def maintest():
             result = wait("02 08", 1, 5000)
             if vb_ne(result, 0):
                 reset()
-                result = wait("02 08", 1, 5000)
+                result = wait_new("02 08", 5000)
                 ReverseResult(result)
         k = vb_num(k) + _t1_step
 

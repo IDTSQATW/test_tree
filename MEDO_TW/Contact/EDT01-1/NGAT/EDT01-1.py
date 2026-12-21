@@ -3,11 +3,6 @@ import time
 RetOfStep = True
 Result= True
 
-Key='0123456789abcdeffedcba9876543210'
-MacKey='0123456789abcdeffedcba9876543210'
-PAN=''
-strKey = '0123456789ABCDEFFEDCBA9876543210'
-
 MIN_TIMEOUT = 1000
 # Docklight send sequences:  name -> (TID in EDT01-1.txt, command body, original frame)
 SEQ = {
@@ -35,10 +30,36 @@ SEQ = {
     "60-16 (NEO2)": ("60-16 (NEO2)", "60 16 02", "56 69 56 4F 74 65 63 68 32 00 60 16 00 01 02 B3 FD"),
     "60-03 (NEO2)": ("60-03 (NEO2)", "60 03 07 00 A0 00 00 00 03 10 10 0F 00 9F 01 06 56 49 53 41 30 30 5F 57 01 00 5F 2A 02 08 40 9F 09 02 00 96 5F 36 01 02 9F 1B 04 00 00 3A 98 DF 25 03 9F 37 04 DF 28 03 9F 08 02 DF EE 15 01 01 DF 13 05 00 00 00 00 00 DF 14 05 00 00 00 00 00 DF 15 05 00 00 00 00 00 DF 18 01 00 DF 17 04 00 00 27 10 DF 19 01 00", "56 69 56 4F 74 65 63 68 32 00 60 03 00 65 07 00 A0 00 00 00 03 10 10 0F 00 9F 01 06 56 49 53 41 30 30 5F 57 01 00 5F 2A 02 08 40 9F 09 02 00 96 5F 36 01 02 9F 1B 04 00 00 3A 98 DF 25 03 9F 37 04 DF 28 03 9F 08 02 DF EE 15 01 01 DF 13 05 00 00 00 00 00 DF 14 05 00 00 00 00 00 DF 15 05 00 00 00 00 00 DF 18 01 00 DF 17 04 00 00 27 10 DF 19 01 00 F3 97"),
 }
+# SendIOCommand timeout per TID (same as TIMEOUT: in the .txt), used if SendCommand throws
+TID_TIMEOUT = {
+    "Poll On Demand": 2000,
+    "burst mode off": 2000,
+    "burst mode off (NEO2)": 2000,
+    "04-00-----DFEF4B 1": 10000,
+    "04-00-----DFEF4B 1 (NEO2)": 10000,
+    "04-00-----DFEF4B 2": 10000,
+    "04-00-----DFEF4B 2 (NEO2)": 10000,
+    "04-00-----DFEF4B 3": 10000,
+    "04-00-----DFEF4B 3 (NEO2)": 10000,
+    "04-00-----DFEF4B 4": 10000,
+    "04-00-----DFEF4B 4 (NEO2)": 10000,
+    "04-00-----DFEF4B 5": 10000,
+    "04-00-----DFEF4B 5 (NEO2)": 10000,
+    "04-00-----DFEF4B 6": 10000,
+    "04-00-----DFEF4B 6 (NEO2)": 10000,
+    "04-00-----DFEF4B 7": 10000,
+    "04-00-----DFEF4B 7 (NEO2)": 10000,
+    "60-10 fallback": 10000,
+    "60-11": 10000,
+    "60-12": 10000,
+    "05-01": 2000,
+    "60-16 (NEO2)": 2000,
+    "60-03 (NEO2)": 5000,
+}
 # Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
 RX = {
     "burst off": "56 69 56 4F 74 65 63 68 32 00 04 00 00 00 AE 16",
-    "60 00": "56 69 56 4F 74 65 63 68 32 00 60 00 00 00",
+    "60 00": "56 69 56 4F 74 65 63 68 32 00 60 00 00 00 ?? ??",
     "bc off ok": "56 69 56 4F 74 65 63 68 32 00 04 00 00 00 AE 16",
     "Poll Response": "56 69 56 4F 74 65 63 68 32 00 01 00 00 00 12 53",
     "Tag DFEE26": "DF EE 26",
@@ -320,85 +341,82 @@ def _match(resp, pat):
         else: rx += re.escape(tk) + " ?"
     return re.search(rx, resp + " ") is not None
 
+_acc = []   # frames received since the last reset() (Docklight receive counter)
+
+def reset(*a):
+    """DL.ResetReceiveCounter: forget what was received before"""
+    del _acc[:]
+    _last["fresh"] = False
+    return None
+
+def _read_more():
+    try:
+        r = DL.GetResponse()
+    except Exception:
+        r = ""
+    r = " ".join(vb_str(r).upper().split()) if r else ""
+    if r:
+        _acc.append(r)
+        return True
+    return False
+
 def send(name, param=None, fmt=None, tmo=None):
     """DL.SendSequence replacement: runs the TID of the .txt file"""
-    key = None
-    if (name is None or vb_str(name).strip() == "") and param is not None:
-        key = "RAW " + " ".join(vb_str(param).upper().split())
-        if key not in SEQ: key = None
-    else:
-        key = _find_seq(name)
+    key = _find_seq(name)
     if key is None:
         warn("Send sequence not found: [" + vb_str(name) + "]")
         _last.update(tid=None, name=vb_str(name), rsp=[])
         return False
-    tid, tmpl, frame = SEQ[key]
-    body = tmpl
-    if "??" in tmpl and key[:4] != "RAW ":
-        pb = _param_bytes(param, fmt) if param is not None else []
-        out = []
-        for b in tmpl.split():
-            if b == "??":
-                out.append(pb.pop(0) if pb else "00")
-            else:
-                out.append(b)
-        body = " ".join(out)
-    hdr = "56 69 56 4F 74 65 63 68 32 00".split()
-    bb = body.split()
-    ln = len(bb) - 2
-    _last["tx"] = hdr + bb[:2] + ["%02X" % (ln >> 8), "%02X" % (ln & 0xFF)] + bb[2:] + ["00", "00"]
+    tid, body, frame = SEQ[key]
     _last["txname"] = key
-    if "DL_OnSend" in globals():
-        try: DL_OnSend()
-        except Exception as e: warn("DL_OnSend: " + str(e))
     t0 = _now_ms()
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
-    else:
+    try:
         # timeout comes from the TIMEOUT: line of the TID in the .txt
         ok = DL.SendCommand(tid)
-    ms = _now_ms() - t0
+    except Exception as e:
+        # SendCommand can throw (e.g. after a reader reboot): send the same bytes with SendIOCommand
+        DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "), sent with SendIOCommand")
+        ok = DL.SendIOCommand("IDG", body, TID_TIMEOUT.get(tid, 5000), 1)
+        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
     rsp = _resp_list()
-    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
-    if "DL_OnReceive" in globals():
-        for r in rsp:
-            nm = ""
-            for k in RX_ORDER:
-                if _match(r, RX[k]):
-                    nm = k
-                    break
-            if nm:
-                _last["rxname"] = nm
-                _last["rx"] = _bytes(r)
-                try: DL_OnReceive()
-                except Exception as e: warn("DL_OnReceive: " + str(e))
+    if not ok:
+        # no response: do not use the reply of the previous command (still in the RX slots)
+        DL.SetWindowText("Orange", "[" + key + "] no response")
+        rsp = []
+    for r in rsp:
+        _acc.append(r)
+    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, t0=t0, fresh=True)
     return ok
 
+def _count(pat):
+    n = len([r for r in _acc if _match(r, pat)])
+    if n == 0 and _acc and _match(" ".join(_acc), pat):
+        n = 1
+    return n
+
 def wait(name, count=1, tmo=None):
-    """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
+    """DL.WaitForSequence replacement: looks for the receive sequence in everything received
+    since the last reset(); if it is not there yet, keeps reading DL.GetResponse() for tmo ms
+    (counted from the send when this is the first wait after a send, as in Docklight)."""
     key = _find_rx(name)
     if key is None:
         warn("Receive sequence not found: [" + vb_str(name) + "]")
         return 0
     pat = RX[key]
-    if _last["tid"] is None:
-        DL.SetWindowText("Orange", "No command sent before waiting for [" + key + "]")
-        return 0
-    rsp = _last["rsp"]
-    hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
-    idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
-    if ok and len(hit) >= int(vb_num(count)):
-        # response time is NOT enforced (only the data is checked)
-        DL.SetWindowText("Green", "[" + key + "] received")
-        return 1
+    ms = vb_num(tmo) if tmo is not None else 0
+    start = _last.get("t0", _now_ms()) if _last.get("fresh") else _now_ms()
+    _last["fresh"] = False
+    t_end = start + ms
+    while True:
+        if _count(pat) >= int(vb_num(count)):
+            DL.SetWindowText("Green", "[" + key + "] received")
+            return 1
+        if _now_ms() >= t_end:
+            break
+        if not _read_more():
+            time.sleep(0.01)
     DL.SetWindowText("Orange", "[" + key + "] not received")
     return 0
-
-def reset(*a):
-    return None
 
 def rx_peek(pos, fmt=None):
     b = _last.get("rx", [])
@@ -424,36 +442,166 @@ def ask_reader_type():
         return "GR"
     return "NEO1"
 
+
 # =====================================================================
 #  Converted from EDT01-1.pts
 # =====================================================================
 result = 1
 errCnt = 0
-Prompting = ["OFF", "ON"]
-authn = 1
-authnMsg = ""
 ProjectName = "EDT01-1"
-countf = EMPTY
-j = EMPTY
-r = []
-r = vb_dim(42)
+countf = 0
+result1 = result2 = result3 = 0
 
-def countfail():
-    global countf, j
-    j = 1
-    _t1_end = vb_num(42)
-    _t1_step = vb_num(1)
-    while (vb_num(j) <= _t1_end) if _t1_step >= 0 else (vb_num(j) >= _t1_end):
-        if vb_eq(r[vb_int(j)], 0):
-            countf = vb_add(countf, 1)
-        j = vb_num(j) + _t1_step
+def fail_cancel():
+    global countf
+    countf = countf + 1
+    log("\r\n** FAIL **")
+    send("05-01")
+    pause(2000)
+    msgbox("Remove card, click OK", 0)
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: EDT01-1")
+readerType = ask_reader_type()
+log("readerType = " + readerType)
 try:
-    pass
+    if vb_ne(result, 0):
+        reset()
+        log("\r\n")
+        log("--- Poll on Demand")
+        send("Poll on Demand")
+        result = wait("Poll Response", 1, 2000)
+        pause(500)
+    else:
+        countf = countf + 1
+
+    if vb_ne(result, 0):
+        reset()
+        log("\r\n")
+        log("--- Burst mode Off")
+        if vb_ne(readerType, "NEO2"): send("burst mode off")
+        if vb_eq(readerType, "NEO2"): send("burst mode off (NEO2)")
+        result = wait("burst off", 1, 2000)
+        pause(500)
+    else:
+        countf = countf + 1
+
+    if vb_eq(readerType, "NEO2") or vb_eq(readerType, "USAT"):
+        if vb_ne(result, 0):
+            reset()
+            log("\r\n")
+            log("--- 60-16 (NEO2)")
+            send("60-16 (NEO2)")
+            result = wait("60 00", 1, 2000)
+            pause(500)
+        else:
+            countf = countf + 1
+        if vb_ne(result, 0):
+            reset()
+            log("\r\n")
+            log("--- 60-03 (NEO2)")
+            send("60-03 (NEO2)")
+            result = wait("60 00", 1, 5000)
+            pause(500)
+        else:
+            countf = countf + 1
+
+    if vb_ne(result, 0):
+        i = 1
+        while i <= 7:
+            reset()
+            log("\r\n")
+            if i == 1: log("--- 04-00-----DFEF4B = 20 T1")
+            if i == 2: log("--- 04-00-----DFEF4B = 10 T2")
+            if i == 3: log("--- 04-00-----DFEF4B = 08 T3")
+            if i == 4: log("--- 04-00-----DFEF4B = 30 T1+T2")
+            if i == 5: log("--- 04-00-----DFEF4B = 28 T1+T3")
+            if i == 6: log("--- 04-00-----DFEF4B = 18 T2+T3")
+            if i == 7: log("--- 04-00-----DFEF4B = 38 T1+T2+T3")
+            if vb_ne(readerType, "NEO2"): send(cat("04-00-----DFEF4B ", i))
+            if vb_eq(readerType, "NEO2"): send(cat("04-00-----DFEF4B ", i, " (NEO2)"))
+            if vb_ne(readerType, "NEO2"): result = wait("burst off", 1, 10000)
+            if vb_eq(readerType, "NEO2"): result = wait("60 00", 1, 10000)
+
+            if vb_ne(result, 0):
+                reset()
+                log("\r\n")
+                log("--- 60-10 Contact Start Transaction")
+                send("60-10 fallback")
+                result = wait("60-xx 63 status", 1, 10000)
+                if vb_ne(result, 0):
+                    msgbox("Click OK, insert card (EMV Test Card, T=0)", 0)
+                    # the final 60-00 comes only after the card is inserted: wait() keeps reading GetResponse
+                    result1 = wait("60-10 00 10", 1, 20000)
+                    result2 = wait("Tag DFEE26", 1, 2000)
+                    if vb_ne(readerType, "NEO2"): result3 = wait(cat("DFEF4C-4D ", i), 1, 2000)
+                    if vb_eq(readerType, "NEO2"):
+                        if i == 1 or i == 3 or i == 5:
+                            check1 = wait("DFEF4C-4D (NEO2)", 1, 2000)
+                            check2 = wait("DFEF4C-4D (NEO3)", 1, 2000)
+                            if vb_eq(check1, 0) or vb_eq(check2, 1):
+                                result3 = 1
+                            else:
+                                result3 = 0
+                        else:
+                            result3 = wait(cat("DFEF4C-4D ", i), 1, 2000)
+                    if vb_eq(result1, 0) or vb_eq(result2, 0) or vb_eq(result3, 0):
+                        result = 0
+                        fail_cancel()
+                else:
+                    fail_cancel()
+
+                if vb_ne(result, 0):
+                    reset()
+                    log("\r\n")
+                    log("--- 60-11 Contact Authenticate Transaction")
+                    send("60-11")
+                    result = wait("60-xx 63 status", 1, 10000)
+                    if vb_ne(result, 0):
+                        result1 = wait("60-11 00 04", 1, 20000)
+                        result2 = wait("Tag DFEE26", 1, 2000)
+                        if vb_eq(result1, 0) or vb_eq(result2, 0):
+                            result = 0
+                            fail_cancel()
+                    else:
+                        fail_cancel()
+
+                if vb_ne(result, 0):
+                    reset()
+                    log("\r\n")
+                    log("--- 60-12 Contact Apply Host Response")
+                    send("60-12")
+                    result = wait("60-xx 63 status", 1, 10000)
+                    if vb_ne(result, 0):
+                        result1 = wait("60-12 00 02", 1, 20000)
+                        result2 = wait("Tag DFEE26", 1, 2000)
+                        if vb_eq(result1, 0) or vb_eq(result2, 0):
+                            result = 0
+                            fail_cancel()
+                        else:
+                            msgbox("Remove card, click OK", 0)
+                    else:
+                        fail_cancel()
+            else:
+                countf = countf + 1
+                log("\r\n** FAIL **")
+            i = i + 1
+    else:
+        countf = countf + 1
+
+    if countf != 0:
+        result = 0
+        log("\r\n")
+        log("==============")
+        log("FAIL items: " + str(countf))
+        log("==============")
+    else:
+        result = 1
+    log("\r\n---------- END OF TEST ----------")
+    PrintMyResult(result)
 except SystemExit:
     pass
-if not truthy(result):
-    fail("Final result = FAILED")
+except Exception as e:
+    fail("Script error: " + str(e))
+    result = 0
 summary()

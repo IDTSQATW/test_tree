@@ -1,24 +1,20 @@
-import sys
+# AC014: converted from AC014.pts
 import time
+
 RetOfStep = True
-Result= True
+Result = True
 
-Key='0123456789abcdeffedcba9876543210'
-MacKey='0123456789abcdeffedcba9876543210'
-PAN=''
-strKey = '0123456789ABCDEFFEDCBA9876543210'
-
-MIN_TIMEOUT = 1000
-# Docklight send sequences:  name -> (TID in AC014.txt, command body, original frame)
-SEQ = {
-    "77-05": ("77-05", "77 05", "56 69 56 4F 74 65 63 68 32 00 77 05 00 00 4F 9C"),
-    "Poll on Demand": ("Poll on Demand", "01 01 01", "56 69 56 4F 74 65 63 68 32 00 01 01 00 01 01 D7 34"),
-    "Burst Off": ("Burst Off", "04 00 FF F7 01 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 04 FF F7 01 00 B9 2E"),
-    "Burst Off (NEO2)": ("Burst Off (NEO2)", "04 00 DF EE 7E 01 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 05 DF EE 7E 01 00 00 00"),
-    "Activate Transaction (02-40)": ("Activate Transaction (02-40)", "02 40 1E DF EF 37 01 03 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01 FF EE 08 0A DF EF 1A 01 09 DF ED 28 01 00 9F 02 06 00 00 00 00 22 00 9C 01 00 9F 03 06 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 02 40 00 45 1E DF EF 37 01 03 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01 FF EE 08 0A DF EF 1A 01 09 DF ED 28 01 00 9F 02 06 00 00 00 00 22 00 9C 01 00 9F 03 06 00 00 00 00 00 00 F6 3E"),
-    "Activate Transaction (02-40): timeout 00": ("Activate Transaction (02-40) - timeout 00", "02 40 00 DF EF 37 01 03 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01 FF EE 08 0F DF EF 1A 01 09 DF ED 28 01 00 DF EC 16 01 00 9F 02 06 00 00 00 00 50 00 9C 01 00 9F 03 06 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 02 40 00 4A 00 DF EF 37 01 03 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01 FF EE 08 0F DF EF 1A 01 09 DF ED 28 01 00 DF EC 16 01 00 9F 02 06 00 00 00 00 50 00 9C 01 00 9F 03 06 00 00 00 00 00 00 00 00"),
+# Commands (same as in AC014.txt)
+COMMANDS = {
+    "77-05": "77 05",
+    "Poll on Demand": "01 01 01",
+    "Burst Off": "04 00 FF F7 01 00",
+    "Burst Off (NEO2)": "04 00 DF EE 7E 01 00",
+    "Activate Transaction (02-40)": "02 40 1E DF EF 37 01 03 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01 FF EE 08 0A DF EF 1A 01 09 DF ED 28 01 00 9F 02 06 00 00 00 00 22 00 9C 01 00 9F 03 06 00 00 00 00 00 00",
+    "Activate Transaction (02-40) - timeout 00": "02 40 00 DF EF 37 01 03 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01 FF EE 08 0F DF EF 1A 01 09 DF ED 28 01 00 DF EC 16 01 00 9F 02 06 00 00 00 00 50 00 9C 01 00 9F 03 06 00 00 00 00 00 00",
 }
-# Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
+
+# Expected replies
 RX = {
     "Burst Mode Response": "56 69 56 4F 74 65 63 68 32 00 04 00 00 00 AE 16",
     "Poll Response": "56 69 56 4F 74 65 63 68 32 00 01 00 00 00 12 53",
@@ -40,387 +36,90 @@ RX = {
     "FFEE1F_MifareSmartMX_1K": "FF EE 1F 04 20 6A 82 01",
     "DFEE02": "DF EE 02 04",
 }
-# SendIOCommand timeout per TID (same as TIMEOUT: in AC014.txt), used if SendCommand throws
-TID_TIMEOUT = {
-    "77-05": 5000,
-    "Poll on Demand": 10000,
-    "Burst Off": 10000,
-    "Burst Off (NEO2)": 10000,
-    "Activate Transaction (02-40)": 5000,
-    "Activate Transaction (02-40) - timeout 00": 5000,
-}
-RX_ORDER = ["Burst Mode Response", "Poll Response", "02 0A", "FFEE1F_Mifare_1k", "FFEE1F_Mifare_4k", "FFEE1F_MifarePlus_2k", "FFEE1F_DesFireD40", "FFEE1F_DesFireEV1_2k", "FFEE1F_DesFireEV1_4k", "FFEE1F_DesFireEV2_2k", "FFEE1F_Ultralight_32Byte", "FFEE1F_Ultralight_64Byte", "FFEE1F_Ultralight", "FFEE1F_UltralightC", "FFEE1F_UltralightEV1", "FFEE1F_NFC_Tag203", "FFEE1F_MifareSmartMX_4K", "FFEE1F_MifareSmartMX_1K", "DFEE02"]
 
-# =====================================================================
-#  Docklight -> NGAT helper functions (auto generated, do not edit)
-# =====================================================================
-class _EmptyT(object):
-    def __str__(self): return ""
-    def __repr__(self): return "Empty"
-    def __nonzero__(self): return False
-    def __bool__(self): return False
-    def __int__(self): return 0
-    def __float__(self): return 0.0
-EMPTY = _EmptyT()
+YES = 6
+NO = 7
 
-def vb_isempty(x): return x is EMPTY
+replies = []         # replies of the last command
 
-def vb_num(x):
-    if x is EMPTY or x is None or x == "": return 0
-    if x is True: return -1
-    if x is False: return 0
-    if isinstance(x, (int, long, float)): return x
-    s = str(x).strip()
+
+def send(name):
+    # Send a command of the .txt file and keep its replies for wait()
+    del replies[:]
     try:
-        if s.lower().startswith("&h"): return int(s[2:], 16)
-        if "." in s: return float(s)
-        return int(s)
-    except Exception:
-        return x
-
-def _isnum(x):
-    if isinstance(x, bool): return True
-    if isinstance(x, (int, long, float)): return True
-    return False
-
-def _cmpv(a, b):
-    if a is EMPTY: a = 0 if _isnum(b) else ""
-    if b is EMPTY: b = 0 if _isnum(a) else ""
-    if _isnum(a) and not _isnum(b):
-        try: b = float(str(b))
-        except Exception: a = str(a)
-    elif _isnum(b) and not _isnum(a):
-        try: a = float(str(a))
-        except Exception: b = str(b)
-    if a is True: a = -1
-    if b is True: b = -1
-    if a is False: a = 0
-    if b is False: b = 0
-    return a, b
-
-def vb_eq(a, b): a, b = _cmpv(a, b); return a == b
-def vb_ne(a, b): a, b = _cmpv(a, b); return a != b
-def vb_lt(a, b): a, b = _cmpv(a, b); return a < b
-def vb_gt(a, b): a, b = _cmpv(a, b); return a > b
-def vb_le(a, b): a, b = _cmpv(a, b); return a <= b
-def vb_ge(a, b): a, b = _cmpv(a, b); return a >= b
-
-def truthy(x):
-    if x is EMPTY or x is None: return False
-    if isinstance(x, basestring):
-        n = vb_num(x)
-        if isinstance(n, basestring): return len(n) > 0
-        return n != 0
-    return bool(x)
-
-def vb_and(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) and truthy(b)
-    try: return int(vb_num(a)) & int(vb_num(b))
-    except Exception: return truthy(a) and truthy(b)
-
-def vb_or(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) or truthy(b)
-    try: return int(vb_num(a)) | int(vb_num(b))
-    except Exception: return truthy(a) or truthy(b)
-
-def vb_add(a, b):
-    if isinstance(a, basestring) and isinstance(b, basestring): return a + b
-    return vb_num(a) + vb_num(b)
-
-def vb_sub(a, b): return vb_num(a) - vb_num(b)
-
-def vb_str(x):
-    if x is True: return "True"
-    if x is False: return "False"
-    if isinstance(x, float) and x == int(x): return str(int(x))
-    return str(x)
-
-def cat(*a): return "".join(vb_str(x) for x in a)
-def vb_int(x): return int(vb_num(x))
-def vb_fix(x): return int(vb_num(x))
-def vb_float(x): return float(vb_num(x))
-def vb_asc(x): return ord(str(x)[0])
-def vb_len(x): return len(vb_str(x))
-def vb_left(s, n): return vb_str(s)[:int(vb_num(n))]
-def vb_right(s, n):
-    n = int(vb_num(n)); s = vb_str(s)
-    return s[-n:] if n > 0 else ""
-def vb_mid(s, st, n=None):
-    s = vb_str(s); st = int(vb_num(st)) - 1
-    return s[st:] if n is None else s[st:st + int(vb_num(n))]
-def vb_hex(x): return "%X" % int(vb_num(x))
-def vb_trim(x): return vb_str(x).strip()
-def vb_ltrim(x): return vb_str(x).lstrip()
-def vb_rtrim(x): return vb_str(x).rstrip()
-def vb_ucase(x): return vb_str(x).upper()
-def vb_lcase(x): return vb_str(x).lower()
-def vb_instr(a, b, c=None):
-    if c is None: return vb_str(a).find(vb_str(b)) + 1
-    return vb_str(b).find(vb_str(c), int(vb_num(a)) - 1) + 1
-def vb_replace(s, a, b): return vb_str(s).replace(vb_str(a), vb_str(b))
-def vb_split(s, d=" "): return vb_str(s).split(vb_str(d))
-def vb_join(a, d=" "): return vb_str(d).join(vb_str(x) for x in a)
-def vb_isnumeric(x): return not isinstance(vb_num(x), basestring)
-def vb_rnd(*a):
-    import random
-    return random.random()
-def vb_noop(*a): return None
-def vb_timer():
-    t = time.localtime()
-    return t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec + (time.time() % 1)
-def vb_array(*a): return list(a)
-def vb_ubound(a): return len(a) - 1
-def vb_lbound(a): return 0
-def vb_space(n): return " " * int(vb_num(n))
-def vb_now(): return time.strftime("%Y/%m/%d %H:%M:%S")
-def vb_sqr(x): return vb_num(x) ** 0.5
-def vb_strreverse(x): return vb_str(x)[::-1]
-def vb_dim(*n):
-    if not n: return []
-    if len(n) == 1: return [EMPTY] * (int(vb_num(n[0])) + 1)
-    return [vb_dim(*n[1:]) for i in range(int(vb_num(n[0])) + 1)]
-def vb_quit(*a): raise SystemExit()
-def vb_unsupported(txt):
-    warn("Docklight statement not converted: " + txt)
-    return 0
-
-# ---------------- log / dialogs ----------------
-def log(*a):
-    txt = "".join(vb_str(x) for x in a)
-    for ln in txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        if ln.strip():
-            DL.SetWindowText("Black", ln)
-
-def fail(msg):
-    DL.fails = DL.fails + 1
-    DL.SetWindowText("Red", "***** FAIL ***** " + vb_str(msg))
-
-def warn(msg):
-    DL.warnings = DL.warnings + 1
-    DL.SetWindowText("Orange", "Warning: " + vb_str(msg))
-
-def pause(ms=0):
-    time.sleep(vb_num(ms) / 1000.0)
-
-def msgbox(text, flags=0, title=""):
-    flags = int(vb_num(flags)) & 7
-    text = vb_str(text)
-    r = DL.ShowMessageBox(vb_str(title), text, 0)
-    ok = (r == 1)
-    if flags == 0: return 1
-    if flags == 1: return 1 if ok else 2
-    if flags in (3, 4): return 6 if ok else 7
-    if flags == 5: return 4 if ok else 2
-    return 1 if ok else 2
-
-def inputbox(prompt, title="", default=""):
-    try:
-        import clr
-        clr.AddReference("Microsoft.VisualBasic")
-        from Microsoft.VisualBasic import Interaction
-        return Interaction.InputBox(vb_str(prompt), vb_str(title), vb_str(default), -1, -1)
+        ok = DL.SendCommand(name)
     except Exception as e:
-        warn("InputBox not available (" + str(e) + "), default value used: " + vb_str(default))
-        return default
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + name + ") failed (" + str(e) + "), sent with SendIOCommand")
+        DL.SendIOCommand("IDG", COMMANDS[name], TIMEOUTS.get(name, 5000), 1)
+        ok = True
+    if ok:
+        read_replies()
+    if not replies:
+        DL.SetWindowText("Orange", "[" + name + "] no response")
 
-def StepPrompt(txt):
-    log(txt)
-    msgbox(txt, 0, "Test Step")
 
-def MyDebug(txt):
-    log(txt, " = ", result)
+def wait(name, limit_ms, count=1):
+    # Check the replies of the last command: 1 = expected reply received, 0 = not.
+    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
+    hits = [i for i, reply in enumerate(replies) if matches(reply, RX[name])]
+    first = hits[0] if hits else 0
+    if not DL.Check_RXResponse(first, RX[name], False) or len(hits) < count:
+        DL.SetWindowText("Orange", "[" + name + "] not received")
+        return 0
+    DL.SetWindowText("Green", "[" + name + "] received")
+    return 1
 
-def ReverseResult(x):
-    global result
-    if vb_eq(x, 1): result = 0
-    elif vb_eq(x, 0): result = 1
 
-_step = [0]
-def PrintMyResult(x):
-    _step[0] = _step[0] + 1
-    if (not truthy(x)) or vb_ne(errCnt, 0):
-        fail("Result = FAILED (check point %d)" % _step[0])
-    else:
-        log("Result = PASSED (check point %d)" % _step[0])
+def read_replies():
+    # Copy the replies of the last command from NGAT
+    for i in range(10):
+        try:
+            reply = str(DL.Get_RXResponse(i) or "")
+        except Exception:
+            break
+        if not reply.strip():
+            break
+        replies.append(" ".join(reply.upper().split()))
+
+
+def log(text):
+    DL.SetWindowText("Black", text)
+
+
+def fail(text):
+    DL.fails = DL.fails + 1
+    DL.SetWindowText("Red", "***** FAIL ***** " + text)
+
+
+def warn(text):
+    DL.warnings = DL.warnings + 1
+    DL.SetWindowText("Orange", "Warning: " + text)
+
+
+def yes_no(text, title=""):
+    # OK = Yes, Cancel = No
+    if DL.ShowMessageBox(title, text, 0) == 1:
+        return YES
+    return NO
+
+
+def pause(ms):
+    time.sleep(ms / 1000.0)
+
 
 def summary():
-    if (0 < (DL.fails + DL.warnings)):
+    if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
-# ---------------- Docklight send / receive emulation ----------------
-_last = {"tid": None, "name": "", "rsp": [], "tx": [], "rxname": "", "rx": [], "ms": None}
 
-try:
-    import clr
-    from System.Diagnostics import Stopwatch as _SW
-    _sw = _SW.StartNew()
-    def _now_ms(): return _sw.Elapsed.TotalMilliseconds
-except Exception:
-    def _now_ms(): return time.time() * 1000.0
-
-def _norm(name):
-    return " ".join(vb_str(name).split()).lower()
-
-def _find_seq(name):
-    name = vb_str(name)
-    if name in SEQ: return name
-    n = _norm(name)
-    for k in SEQ:
-        if _norm(k) == n: return k
-    return None
-
-def _find_rx(name):
-    name = vb_str(name)
-    if name in RX: return name
-    n = _norm(name)
-    for k in RX:
-        if _norm(k) == n: return k
-    return None
-
-def _param_bytes(param, fmt):
-    fmt = vb_str(fmt).upper() if fmt is not None else "A"
-    p = vb_str(param)
-    if fmt == "D":
-        return ["%02X" % (int(x) & 0xFF) for x in p.split()]
-    if fmt == "H":
-        return [x.upper().zfill(2) for x in p.split()]
-    return ["%02X" % ord(c) for c in p]
-
-def _resp_list():
-    out = []
-    for i in range(10):
-        try:
-            r = DL.Get_RXResponse(i)
-        except Exception:
-            break
-        if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
-    return out
-
-def _bytes(r):
-    h = "".join(vb_str(r).split())
-    return [h[i:i + 2] for i in range(0, len(h), 2)]
-
-def _match(resp, pat):
-    import re
-    rx = ""
-    for tk in pat.split():
-        if tk == "??": rx += "[0-9A-F]{2} ?"
-        elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
-        else: rx += re.escape(tk) + " ?"
-    return re.search(rx, resp + " ") is not None
-
-def send(name, param=None, fmt=None, tmo=None):
-    """DL.SendSequence replacement: runs the TID of the .txt file"""
-    key = None
-    if (name is None or vb_str(name).strip() == "") and param is not None:
-        key = "RAW " + " ".join(vb_str(param).upper().split())
-        if key not in SEQ: key = None
-    else:
-        key = _find_seq(name)
-    if key is None:
-        warn("Send sequence not found: [" + vb_str(name) + "]")
-        _last.update(tid=None, name=vb_str(name), rsp=[])
-        return False
-    tid, tmpl, frame = SEQ[key]
-    body = tmpl
-    if "??" in tmpl and key[:4] != "RAW ":
-        pb = _param_bytes(param, fmt) if param is not None else []
-        out = []
-        for b in tmpl.split():
-            if b == "??":
-                out.append(pb.pop(0) if pb else "00")
-            else:
-                out.append(b)
-        body = " ".join(out)
-    hdr = "56 69 56 4F 74 65 63 68 32 00".split()
-    bb = body.split()
-    ln = len(bb) - 2
-    _last["tx"] = hdr + bb[:2] + ["%02X" % (ln >> 8), "%02X" % (ln & 0xFF)] + bb[2:] + ["00", "00"]
-    _last["txname"] = key
-    if "DL_OnSend" in globals():
-        try: DL_OnSend()
-        except Exception as e: warn("DL_OnSend: " + str(e))
-    t0 = _now_ms()
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
-        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
-    else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        try:
-            ok = DL.SendCommand(tid)
-        except Exception as e:
-            # NGAT SendCommand can throw NullReference after the reader reboots (77-05 before card 16):
-            # send the same bytes with SendIOCommand, same timeout as in the .txt
-            DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "), sent with SendIOCommand")
-            ok = DL.SendIOCommand("IDG", body, TID_TIMEOUT.get(tid, 5000), 1)
-            ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
-    ms = _now_ms() - t0
-    rsp = _resp_list()
-    if not ok:
-        # no response: do not use the reply of the previous command (still in the RX slots)
-        DL.SetWindowText("Orange", "[" + key + "] no response")
-        rsp = []
-    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
-    if "DL_OnReceive" in globals():
-        for r in rsp:
-            nm = ""
-            for k in RX_ORDER:
-                if _match(r, RX[k]):
-                    nm = k
-                    break
-            if nm:
-                _last["rxname"] = nm
-                _last["rx"] = _bytes(r)
-                try: DL_OnReceive()
-                except Exception as e: warn("DL_OnReceive: " + str(e))
-    return ok
-
-def wait(name, count=1, tmo=None):
-    """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
-    key = _find_rx(name)
-    if key is None:
-        warn("Receive sequence not found: [" + vb_str(name) + "]")
-        return 0
-    pat = RX[key]
-    if _last["tid"] is None:
-        DL.SetWindowText("Orange", "No command sent before waiting for [" + key + "]")
-        return 0
-    rsp = _last["rsp"]
-    hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
-    idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
-    if ok and len(hit) >= int(vb_num(count)):
-        # response time is NOT enforced (only the data is checked)
-        DL.SetWindowText("Green", "[" + key + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + key + "] not received")
+def not_in_docklight(name):
+    # Docklight waits for a sequence that does not exist in the .ptp file: never received
+    warn("Receive sequence not found: [" + name + "]")
     return 0
 
-def reset(*a):
-    return None
-
-def rx_peek(pos, fmt=None):
-    b = _last.get("rx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-
-def rx_name(): return _last.get("rxname", "")
-def rx_data(fmt=None): return " ".join(_last.get("rx", []))
-def tx_peek(pos, fmt=None):
-    b = _last.get("tx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-def tx_name(): return _last.get("txname", "")
-def tx_data(fmt=None): return " ".join(_last.get("tx", []))
-def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
     if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
@@ -429,177 +128,216 @@ def ask_reader_type():
         return "GR"
     return "NEO1"
 
-# =====================================================================
-#  Converted from AC014.pts
-# =====================================================================
+
+def matches(reply, pattern):
+    return pattern in reply
+
+
 result = 1
-errCnt = 0
-Prompting = ["OFF", "ON"]
-authn = 1
-authnMsg = ""
-ProjectName = "AC014"
-card = EMPTY
-errorCounter1 = EMPTY
-errorCounter2 = EMPTY
-i = EMPTY
-n = EMPTY
-readercheck = EMPTY
-result1 = EMPTY
-result2 = EMPTY
+card = ""
+errorCounter1 = 0
+errorCounter2 = 0
+i = 0
+n = 0
+readercheck = 0
+result1 = 0
+result2 = 0
+TIMEOUTS = {
+    "Burst Off": 10000,
+    "Burst Off (NEO2)": 10000,
+    "Poll on Demand": 10000,
+}
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: AC014")
 readerType = ask_reader_type()
-log("readerType = " + readerType)
-try:
-    readercheck = msgbox("Is this VP3300 reader?", 4)
-    # NGAT only (not in AC014.pts): if the reader has an LCD, the operator checks the LCD text after each tap
-    lcdcheck = msgbox("Does the reader have an LCD?", 4)
-    hasLCD = vb_eq(lcdcheck, 6)
-    log("LCD check: " + ("ON" if hasLCD else "OFF (no LCD)"))
-    errorCounter3 = 0
-    if vb_ne(result, 0):
-        reset()
-        log(cat("--- Burst Off *** ", readerType))
-        if vb_ne(readerType, "NEO2"):
-            send("Burst Off", tmo=10000)
-        if vb_eq(readerType, "NEO2"):
-            send("Burst Off (NEO2)", tmo=10000)
-        result = wait("Burst Mode Response", 1, 10000)
-    if vb_ne(result, 0):
-        reset()
-        log("\r\n")
-        log("--- Poll on Demand")
-        send("Poll on Demand", tmo=10000)
-        result = wait("Poll Response", 1, 10000)
-    if vb_eq(readercheck, 6):
-        n = 32
-    if vb_eq(readercheck, 7):
-        n = 2
-    i = 1
-    _t1_end = vb_num(n)
-    _t1_step = vb_num(1)
-    while (vb_num(i) <= _t1_end) if _t1_step >= 0 else (vb_num(i) >= _t1_end):
-        if truthy(vb_or(vb_eq(i, 1), vb_eq(i, 17))):
-            card = "Mifare 1K"
-        if truthy(vb_or(vb_eq(i, 2), vb_eq(i, 18))):
-            card = "Mifare 1K"
-        if truthy(vb_or(vb_eq(i, 3), vb_eq(i, 19))):
-            card = "Mifare 4k"
-        if truthy(vb_or(vb_eq(i, 4), vb_eq(i, 20))):
-            card = "Mifare Plus 2K"
-        if truthy(vb_or(vb_eq(i, 5), vb_eq(i, 21))):
-            card = "DesFire D40"
-        if truthy(vb_or(vb_eq(i, 6), vb_eq(i, 22))):
-            card = "DesFire EV1 2K"
-        if truthy(vb_or(vb_eq(i, 7), vb_eq(i, 23))):
-            card = "DesFire EV1 4K"
-        if truthy(vb_or(vb_eq(i, 8), vb_eq(i, 24))):
-            card = "DesFire EV2 2K"
-        if truthy(vb_or(vb_eq(i, 9), vb_eq(i, 25))):
-            card = "Ultralight 32 Byte"
-        if truthy(vb_or(vb_eq(i, 10), vb_eq(i, 26))):
-            card = "Ultralight 64 Byte"
-        if truthy(vb_or(vb_eq(i, 11), vb_eq(i, 27))):
-            card = "Ultralight"
-        if truthy(vb_or(vb_eq(i, 12), vb_eq(i, 28))):
-            card = "Ultralight C"
-        if truthy(vb_or(vb_eq(i, 13), vb_eq(i, 29))):
-            card = "Ultralight EV1"
-        if truthy(vb_or(vb_eq(i, 14), vb_eq(i, 30))):
-            card = "NFC Tag 203"
-        if truthy(vb_or(vb_eq(i, 15), vb_eq(i, 31))):
-            card = "Mifare SmartMX 4K"
-        if truthy(vb_or(vb_eq(i, 16), vb_eq(i, 32))):
-            card = "Mifare SmartMX 1K"
-        if vb_eq(i, 16):
-            send("77-05")
-            msgbox("[Nnotice] Reader was rebooted", 0)
-            pause(2000)
-        msgbox(cat("Click OK --> Tap", card), 0)
-        reset()
-        log("\r\n")
-        if vb_le(i, 15):
-            log(cat("--- Activate Transaction (02-40)_w/ timeout, card = ", card))
-            send("Activate Transaction (02-40)")
-        if vb_gt(i, 15):
-            log(cat("--- Activate Transaction (02-40)_w/o timeout, card = ", card))
-            send("Activate Transaction (02-40): timeout 00", tmo=5000)
-        result1 = wait("02 0A", 1, 5000)
-        if vb_eq(readercheck, 6):
-            if truthy(vb_or(vb_eq(i, 1), vb_eq(i, 17))):
-                result2 = wait("FFEE1F_Mifare_1k", 1, 5000)
-            if truthy(vb_or(vb_eq(i, 2), vb_eq(i, 18))):
-                result2 = wait("FFEE1F_Mifare_1k", 1, 5000)
-        elif vb_eq(readercheck, 7):
-            if truthy(vb_or(vb_eq(readerType, "GR"), vb_eq(readerType, "NEO1"))):
-                result2 = wait("FFEE1F", 1, 2000)
-            if vb_eq(readerType, "NEO2"):
-                result2 = wait("DFEE02", 1, 2000)
-        if truthy(vb_or(vb_eq(i, 3), vb_eq(i, 19))):
-            result2 = wait("FFEE1F_Mifare_4k", 1, 5000)
-        if truthy(vb_or(vb_eq(i, 4), vb_eq(i, 20))):
-            result2 = wait("FFEE1F_MifarePlus_2k", 1, 5000)
-        if truthy(vb_or(vb_eq(i, 5), vb_eq(i, 21))):
-            result2 = wait("FFEE1F_DesFireD40", 1, 5000)
-        if truthy(vb_or(vb_eq(i, 6), vb_eq(i, 22))):
-            result2 = wait("FFEE1F_DesFireEV1_2k", 1, 5000)
-        if truthy(vb_or(vb_eq(i, 7), vb_eq(i, 23))):
-            result2 = wait("FFEE1F_DesFireEV1_4k", 1, 5000)
-        if truthy(vb_or(vb_eq(i, 8), vb_eq(i, 24))):
-            result2 = wait("FFEE1F_DesFireEV2_2k", 1, 5000)
-        if truthy(vb_or(vb_eq(i, 9), vb_eq(i, 25))):
-            result2 = wait("FFEE1F_Ultralight_32Byte", 1, 10000)
-        if truthy(vb_or(vb_eq(i, 10), vb_eq(i, 26))):
-            result2 = wait("FFEE1F_Ultralight_64Byte", 1, 10000)
-        if truthy(vb_or(vb_eq(i, 11), vb_eq(i, 27))):
-            result2 = wait("FFEE1F_Ultralight", 1, 10000)
-        if truthy(vb_or(vb_eq(i, 12), vb_eq(i, 28))):
-            result2 = wait("FFEE1F_UltralightC", 1, 10000)
-        if truthy(vb_or(vb_eq(i, 13), vb_eq(i, 29))):
-            result2 = wait("FFEE1F_UltralightEV1", 1, 10000)
-        if truthy(vb_or(vb_eq(i, 14), vb_eq(i, 30))):
-            result2 = wait("FFEE1F_NFC_Tag203", 1, 10000)
-        if truthy(vb_or(vb_eq(i, 15), vb_eq(i, 31))):
-            result2 = wait("FFEE1F_MifareSmartMX_4K", 1, 10000)
-        if truthy(vb_or(vb_eq(i, 16), vb_eq(i, 32))):
-            result2 = wait("FFEE1F_MifareSmartMX_1K", 1, 10000)
-        if truthy(vb_or(vb_eq(result1, 0), vb_eq(result2, 0))):
+log("readerType = %s" % readerType)
+readercheck = yes_no("Is this VP3300 reader?")
+# NGAT only (not in AC014.pts): if the reader has an LCD, the operator checks the LCD text after each tap
+lcdcheck = yes_no("Does the reader have an LCD?")
+hasLCD = lcdcheck == YES
+log("LCD check: " + ("ON" if hasLCD else "OFF (no LCD)"))
+errorCounter3 = 0
+
+if result:
+    log("--- Burst Off *** %s" % readerType)
+
+    if readerType != "NEO2":
+        send("Burst Off")
+
+    if readerType == "NEO2":
+        send("Burst Off (NEO2)")
+    result = wait("Burst Mode Response", 10000)
+
+if result:
+    log("--- Poll on Demand")
+    send("Poll on Demand")
+    result = wait("Poll Response", 10000)
+
+if readercheck == YES:
+    n = 32
+
+if readercheck == NO:
+    n = 2
+
+for i in range(1, n + 1):
+    if i == 1 or i == 17:
+        card = "Mifare 1K"
+
+    if i == 2 or i == 18:
+        card = "Mifare 1K"
+
+    if i == 3 or i == 19:
+        card = "Mifare 4k"
+
+    if i == 4 or i == 20:
+        card = "Mifare Plus 2K"
+
+    if i == 5 or i == 21:
+        card = "DesFire D40"
+
+    if i == 6 or i == 22:
+        card = "DesFire EV1 2K"
+
+    if i == 7 or i == 23:
+        card = "DesFire EV1 4K"
+
+    if i == 8 or i == 24:
+        card = "DesFire EV2 2K"
+
+    if i == 9 or i == 25:
+        card = "Ultralight 32 Byte"
+
+    if i == 10 or i == 26:
+        card = "Ultralight 64 Byte"
+
+    if i == 11 or i == 27:
+        card = "Ultralight"
+
+    if i == 12 or i == 28:
+        card = "Ultralight C"
+
+    if i == 13 or i == 29:
+        card = "Ultralight EV1"
+
+    if i == 14 or i == 30:
+        card = "NFC Tag 203"
+
+    if i == 15 or i == 31:
+        card = "Mifare SmartMX 4K"
+
+    if i == 16 or i == 32:
+        card = "Mifare SmartMX 1K"
+
+    if i == 16:
+        send("77-05")
+        DL.ShowMessageBox("", "[Nnotice] Reader was rebooted", 0)
+        pause(2000)
+    DL.ShowMessageBox("", "Click OK --> Tap%s" % card, 0)
+
+    if i <= 15:
+        log("--- Activate Transaction (02-40)_w/ timeout, card = %s" % card)
+        send("Activate Transaction (02-40)")
+
+    if i > 15:
+        log("--- Activate Transaction (02-40)_w/o timeout, card = %s" % card)
+        send("Activate Transaction (02-40) - timeout 00")
+    result1 = wait("02 0A", 5000)
+
+    if readercheck == YES:
+        if i == 1 or i == 17:
+            result2 = wait("FFEE1F_Mifare_1k", 5000)
+
+        if i == 2 or i == 18:
+            result2 = wait("FFEE1F_Mifare_1k", 5000)
+    elif readercheck == NO:
+        if readerType == "GR" or readerType == "NEO1":
+            result2 = not_in_docklight("FFEE1F")
+        if readerType == "NEO2":
+            result2 = wait("DFEE02", 2000)
+
+    if i == 3 or i == 19:
+        result2 = wait("FFEE1F_Mifare_4k", 5000)
+
+    if i == 4 or i == 20:
+        result2 = wait("FFEE1F_MifarePlus_2k", 5000)
+
+    if i == 5 or i == 21:
+        result2 = wait("FFEE1F_DesFireD40", 5000)
+
+    if i == 6 or i == 22:
+        result2 = wait("FFEE1F_DesFireEV1_2k", 5000)
+
+    if i == 7 or i == 23:
+        result2 = wait("FFEE1F_DesFireEV1_4k", 5000)
+
+    if i == 8 or i == 24:
+        result2 = wait("FFEE1F_DesFireEV2_2k", 5000)
+
+    if i == 9 or i == 25:
+        result2 = wait("FFEE1F_Ultralight_32Byte", 10000)
+
+    if i == 10 or i == 26:
+        result2 = wait("FFEE1F_Ultralight_64Byte", 10000)
+
+    if i == 11 or i == 27:
+        result2 = wait("FFEE1F_Ultralight", 10000)
+
+    if i == 12 or i == 28:
+        result2 = wait("FFEE1F_UltralightC", 10000)
+
+    if i == 13 or i == 29:
+        result2 = wait("FFEE1F_UltralightEV1", 10000)
+
+    if i == 14 or i == 30:
+        result2 = wait("FFEE1F_NFC_Tag203", 10000)
+
+    if i == 15 or i == 31:
+        result2 = wait("FFEE1F_MifareSmartMX_4K", 10000)
+
+    if i == 16 or i == 32:
+        result2 = wait("FFEE1F_MifareSmartMX_1K", 10000)
+
+    if not result1 or not result2:
+        result = 0
+
+    if not result1:
+        log("==> Status code incorrect")
+        errorCounter1 = errorCounter1 + 1
+    else:
+        log("==> Status code: PASS")
+
+    if not result2:
+        log("==> Error code(FFEE1F/ DFEE02) incorrect")
+        errorCounter2 = errorCounter2 + 1
+    else:
+        log("==> Error code(FFEE1F/ DFEE02): PASS")
+
+    if hasLCD:
+        # NGAT only: ask the operator whether the LCD text after this tap is correct
+        lcdok = yes_no("Card = %s\r\nIs the text on the LCD correct?" % card)
+
+        if lcdok == YES:
+            log("==> LCD text: PASS")
+        else:
+            log("==> LCD text incorrect (operator answered No)")
+            errorCounter3 = errorCounter3 + 1
             result = 0
-        if vb_eq(result1, 0):
-            log(cat("\r\n", "==> Status code incorrect"))
-            errorCounter1 = vb_add(errorCounter1, 1)
-        else:
-            log(cat("\r\n", "==> Status code: PASS"))
-        if vb_eq(result2, 0):
-            log("==> Error code(FFEE1F/ DFEE02) incorrect")
-            errorCounter2 = vb_add(errorCounter2, 1)
-        else:
-            log("==> Error code(FFEE1F/ DFEE02): PASS")
-        if hasLCD:
-            # NGAT only: ask the operator whether the LCD text after this tap is correct
-            lcdok = msgbox(cat("Card = ", card, "\r\nIs the text on the LCD correct?"), 4)
-            if vb_eq(lcdok, 6):
-                log("==> LCD text: PASS")
-            else:
-                log("==> LCD text incorrect (operator answered No)")
-                errorCounter3 = errorCounter3 + 1
-                result = 0
-        pause(500)
-        i = vb_num(i) + _t1_step
-    log(cat("\r\n", "\r\n", "----------------------------------------------------------------------"))
-    if vb_ne(errorCounter1, 0):
-        log(cat("\r\n", "\r\n", "Found ", errorCounter1, " Status code error. Please check the log file for details."))
-        result = 0
-    if vb_ne(errorCounter2, 0):
-        log(cat("\r\n", "\r\n", "Found ", errorCounter2, " FFEE1F data error. Please check the log file for details."))
-        result = 0
-    if vb_ne(errorCounter3, 0):
-        log(cat("\r\n", "\r\n", "Found ", errorCounter3, " LCD text error (operator answered No). Please check the log file for details."))
-        result = 0
-    log("\r\n")
-except SystemExit:
-    pass
-if not truthy(result):
+    pause(500)
+log("----------------------------------------------------------------------")
+
+if errorCounter1:
+    log("Found %s Status code error. Please check the log file for details." % errorCounter1)
+    result = 0
+
+if errorCounter2:
+    log("Found %s FFEE1F data error. Please check the log file for details." % errorCounter2)
+    result = 0
+
+if errorCounter3:
+    log("Found %s LCD text error (operator answered No). Please check the log file for details." % errorCounter3)
+    result = 0
+
+if not result:
     fail("Final result = FAILED")
 summary()

@@ -1,9 +1,9 @@
 
-11:27:42: If Issue ?
+13:34:23: If Issue ?
 Pass Test
 [Issue Count: 0]
 
-11:27:42: >>[Do Scripts]>>
+13:34:23: >>[Do Scripts]>>
 
 Objective: set reader to Quick Chip mode = 02 (USB/ HID to USB/ KBD), reader MUST have 5C terminal data. 02 = CT, CL and MSR would be active.
 --------------------

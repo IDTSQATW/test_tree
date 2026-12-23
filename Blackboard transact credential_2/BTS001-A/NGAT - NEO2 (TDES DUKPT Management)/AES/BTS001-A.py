@@ -23,6 +23,11 @@ if (Result):
 	RetOfStep = DL.SendCommand('Get DUKPT DEK Attribution based on KeySlot (C7-A3)')
 	if (RetOfStep):
 		Result = DL.Check_RXResponse("C7 00 00 06 00 01 00 00 00 00")
+		if Result != True:
+			DL.SetWindowText("red", "C7-A3 is not correct: the DEK is not a TDES DUKPT Management -- AES key")
+			DL.SetWindowText("red", "  Expected: C7 00 00 06 00 01 00 00 00 00")
+			DL.SetWindowText("red", "  Received: " + str(DL.Get_RXResponse(0)))
+			DL.SetWindowText("red", "Pls load TDES DUKPT Management -- AES key first, then restart the test...")
 			
 # (C7-6D) Load Campus Card Key Block / Retrieve Key Block Info
 if (Result):

@@ -14,23 +14,38 @@ if (Result):
 	RetOfStep = DL.SendCommand('Enable Encryption (00)')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 00")
+	else:
+		Result = False
 		
 # Check data encryption TYPE is AES-112	
 if (Result):
 	RetOfStep = DL.SendCommand('Get DUKPT DEK Attribution based on KeySlot (C7-A3)')
 	if (RetOfStep):
 		Result = DL.Check_RXResponse("C7 00 00 06 00 01 00 00 00 00")
+		if Result != True:
+			DL.SetWindowText("red", "C7-A3: data encryption type is not AES (expected 00 01 00 00 00 00), set the reader first")
+	else:
+		Result = False
 
 # Set/ Get MSR Secure Parameters		
 if (Result):
 	RetOfStep = DL.SendCommand('Set MSR Secure Parameters (00)')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 00")	
+	else:
+		Result = False
 if (Result):
 	RetOfStep = DL.SendCommand('Get MSR Secure Parameters')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 05 DF EF 04 01 00")
+	else:
+		Result = False
 		
+# A setup failure must not end as PASS
+if Result != True:
+	DL.fails=DL.fails+1
+	DL.SetWindowText("red", "Setup: FAIL, the card test was not run")
+
 # cmd 02-40, swipe card
 if (Result):
 	for j in range (1, 2):
@@ -55,6 +70,10 @@ if (Result):
 			if (RetOfStep):
 				Result = DL.Check_RXResponse("04 00 00 00")
 					
+		if Result != True or RetOfStep != True:
+			Result = False
+			DL.fails=DL.fails+1
+			DL.SetWindowText("red", "Poll mode / burst mode setup: FAIL, the card test was not run")
 		if (Result):
 			for i in range (1, 11):
 				if j == 1:
@@ -201,14 +220,24 @@ if (Result):
 						if Result != True:
 							DL.fails=DL.fails+1
 						
+					if j != 3 and Result != True:
+						DL.fails=DL.fails+1
+						DL.SetWindowText("red", "Card %d: response is not as expected: FAIL" % i)
+
 					if Result == True and sResult!=None and sResult!="":
 						sResult=sResult.replace(" ","")
 						CardData=DL.GetTLV(sResult,"DFEE23")
 						bresult = False
+						if CardData==None or CardData=='':
+							DL.fails=DL.fails+1
+							DL.SetWindowText("red", "Card %d: no card data (DFEE23): FAIL" % i)
 						if CardData!=None and CardData!='':
 							objectMSR = DL.ParseCardData(CardData, Key)
 							EncryptType = DL.Get_EncryptionKeyType_CardData()
 							EncryptMode = DL.Get_EncryptionMode_CardData()
+							if objectMSR==None:
+								DL.fails=DL.fails+1
+								DL.SetWindowText("red", "Card %d: card data cannot be parsed: FAIL" % i)
 							if objectMSR!=None:
 								DL.SetWindowText("blue", "Track 1:")
 								Track1_CardData = DL.Get_TrackN_CardData(1)
@@ -410,6 +439,9 @@ if (Result):
 									if Result != True:
 										DL.fails=DL.fails+1
 										DL.SetWindowText("red", "TR3maskdata: FAIL")
+				else:
+					DL.fails=DL.fails+1
+					DL.SetWindowText("red", "Card %d: no response: FAIL" % i)
 
 if(0 < (DL.fails + DL.warnings)):
 	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))

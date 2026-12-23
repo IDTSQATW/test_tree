@@ -4,6 +4,7 @@ import sys
 import time
 RetOfStep = True
 Result= True
+CardsChecked = []
 
 Key='0123456789abcdeffedcba9876543210'
 MacKey='0123456789abcdeffedcba9876543210'
@@ -16,6 +17,10 @@ if lcdtype == 1:
 	RetOfStep = DL.SendCommand('0105 do not use LCD')
 	if (RetOfStep):
 		Result = DL.Check_RXResponse("01 00 00 00")
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "0105 do not use LCD: FAIL (expected 01 00 00 00)")
 else:
 	DL.SetWindowText("Green", "*** non-VP3350 reader ***")
 
@@ -24,38 +29,66 @@ if (Result):
 	RetOfStep = DL.SendCommand('Get DUKPT DEK Attribution based on KeySlot (C7-A3)')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 06 00 00 00 00 00 00")
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "Get DUKPT DEK Attribution based on KeySlot (C7-A3): FAIL (expected C7 00 00 06 00 00 00 00 00 00), the reader has a different DUKPT key setting, set it first")
 if (Result):
     RetOfStep = DL.SendCommand('DF7D = 02 (NEO2)')
     if (RetOfStep):
         Result = Result and DL.Check_RXResponse("04 00 00 00")
+    if not (RetOfStep and Result):
+        Result = False
+        DL.fails=DL.fails+1
+        DL.SetWindowText("red", "DF7D = 02 (NEO2): FAIL (expected 04 00 00 00)")
         
 # Tag DFEE1D = 04 04 7E 0C 31
 if (Result):
 	RetOfStep = DL.SendCommand('Tag DFEE1D = 04 04 7E 0C 31')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 00")
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "Tag DFEE1D = 04 04 7E 0C 31: FAIL (expected C7 00 00 00)")
 
 # Get Data Encryption Enable Flag (C7-37)
 if (Result):
 	RetOfStep = DL.SendCommand('Get Data Encryption Enable Flag (C7-37)')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 01 03")
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "Get Data Encryption Enable Flag (C7-37): FAIL (expected C7 00 00 01 03)")
 		
 # Set/ Get MSR Secure Parameters		
 if (Result):
 	RetOfStep = DL.SendCommand('Set MSR Secure Parameters (10)')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 00")	
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "Set MSR Secure Parameters (10): FAIL (expected C7 00 00 00)")
 if (Result):
 	RetOfStep = DL.SendCommand('Get MSR Secure Parameters')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 05 DF EF 04 01 10")
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "Get MSR Secure Parameters: FAIL (expected C7 00 00 05 DF EF 04 01 10)")
 		
 # Burst mode OFF		
 if (Result):
 	RetOfStep = DL.SendCommand('Burst mode Off')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("04 00 00 00")	
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "Burst mode Off: FAIL (expected 04 00 00 00)")
 
 # cmd 02-40, swipe Discover card
 if (Result):
@@ -64,10 +97,18 @@ if (Result):
 			RetOfStep = DL.SendCommand('Poll on Demand')
 			if (RetOfStep):
 				Result = DL.Check_RXResponse("01 00 00 00")
+			if not (RetOfStep and Result):
+				Result = False
+				DL.fails=DL.fails+1
+				DL.SetWindowText("red", "Poll on Demand: FAIL (expected 01 00 00 00)")
 		if j == 2:
 			RetOfStep = DL.SendCommand('Auto Poll')
 			if (RetOfStep):
 				Result = DL.Check_RXResponse("01 00 00 00")		
+			if not (RetOfStep and Result):
+				Result = False
+				DL.fails=DL.fails+1
+				DL.SetWindowText("red", "Auto Poll: FAIL (expected 01 00 00 00)")
 		if (Result):
 			for i in range (2, 3):
 				if j == 1:
@@ -175,6 +216,7 @@ if (Result):
 							EncryptType = DL.Get_EncryptionKeyType_CardData()
 							EncryptMode = DL.Get_EncryptionMode_CardData()
 							if objectMSR!=None:
+								CardsChecked.append(str(i))
 								DL.SetWindowText("blue", "Track 1:")
 								Track1_CardData = DL.Get_TrackN_CardData(1)
 								DL.SetWindowText("blue", "Track 2:")
@@ -396,6 +438,12 @@ if lcdtype == 1:
 	if (RetOfStep):
 		Result = DL.Check_RXResponse("01 00 00 00")
         
+# Every card must be read and checked, or the test must not end as PASS
+CardsExpected = 1
+if len(CardsChecked) < CardsExpected:
+	DL.fails=DL.fails+1
+	DL.SetWindowText("red", "Only " + str(len(CardsChecked)) + " of " + str(CardsExpected) + " card test(s) checked: FAIL (cards checked: " + " ".join(CardsChecked) + ")")
+
 if(0 < (DL.fails + DL.warnings)):
 	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))
 else:

@@ -1,27 +1,25 @@
-import sys
+# GRDP002
+import re
 import time
+from System.Diagnostics import Stopwatch
+
 RetOfStep = True
-Result= True
+Result = True
 
-Key='0123456789abcdeffedcba9876543210'
-MacKey='0123456789abcdeffedcba9876543210'
-PAN=''
-strKey = '0123456789ABCDEFFEDCBA9876543210'
-
-MIN_TIMEOUT = 1000
-# Docklight send sequences:  name -> (TID in GRDP002.txt, command body, original frame)
-SEQ = {
-    "Get Params (03-02)": ("Get Params (03-02)", "03 02", "56 69 56 4F 74 65 63 68 32 00 03 02 00 00 5B 91"),
-    "Get all Groups (03-06) Group 0": ("Get all Groups (03-06) Group 0", "03 06 DF EE 2D 01 00", "56 69 56 4F 74 65 63 68 32 00 03 06 00 05 DF EE 2D 01 00 00 00"),
-    "Get all Groups (03-06) Group 90": ("Get all Groups (03-06) Group 90", "03 06 DF EE 2D 01 90", "56 69 56 4F 74 65 63 68 32 00 03 06 00 05 DF EE 2D 01 90 00 00"),
-    "Get all Groups (03-06) Group 80": ("Get all Groups (03-06) Group 80", "03 06 DF EE 2D 01 80", "56 69 56 4F 74 65 63 68 32 00 03 06 00 05 DF EE 2D 01 80 00 00"),
-    "Get all Groups (03-06) Group A0": ("Get all Groups (03-06) Group A0", "03 06 DF EE 2D 01 A0", "56 69 56 4F 74 65 63 68 32 00 03 06 00 05 DF EE 2D 01 A0 00 00"),
-    "Get all Groups (03-06) Group B0": ("Get all Groups (03-06) Group B0", "03 06 DF EE 2D 01 B0", "56 69 56 4F 74 65 63 68 32 00 03 06 00 05 DF EE 2D 01 B0 00 00"),
-    "Get all Groups (03-06) Group C0": ("Get all Groups (03-06) Group C0", "03 06 DF EE 2D 01 C0", "56 69 56 4F 74 65 63 68 32 00 03 06 00 05 DF EE 2D 01 C0 00 00"),
-    "Get all Groups (03-06) Group 8E": ("Get all Groups (03-06) Group 8E", "03 06 DF EE 2D 01 8E", "56 69 56 4F 74 65 63 68 32 00 03 06 00 05 DF EE 2D 01 8E 00 00"),
-    "Get all AIDs (03-05)": ("Get all AIDs (03-05)", "03 05", "56 69 56 4F 74 65 63 68 32 00 03 05 00 00 CB 14"),
+# Commands (same as in GRDP002.txt)
+COMMANDS = {
+    "Get Params (03-02)": "03 02",
+    "Get all Groups (03-06) Group 0": "03 06 DF EE 2D 01 00",
+    "Get all Groups (03-06) Group 90": "03 06 DF EE 2D 01 90",
+    "Get all Groups (03-06) Group 80": "03 06 DF EE 2D 01 80",
+    "Get all Groups (03-06) Group A0": "03 06 DF EE 2D 01 A0",
+    "Get all Groups (03-06) Group B0": "03 06 DF EE 2D 01 B0",
+    "Get all Groups (03-06) Group C0": "03 06 DF EE 2D 01 C0",
+    "Get all Groups (03-06) Group 8E": "03 06 DF EE 2D 01 8E",
+    "Get all AIDs (03-05)": "03 05",
 }
-# Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
+
+# Expected replies
 RX = {
     "9C resp g0": "9C 01 00",
     "9F02 resp g0": "9F 02 06 00 00 00 00 00 01",
@@ -221,1248 +219,985 @@ RX = {
     "VISA Plus": "DF EE 2D 01 90 9F 06 07 A0 00 00 00 03 80 10 DF EE 4B 01 01 DF EE 4D 01 14 DF EE 2E 01 10",
     "AppleVas": "DF EE 2D 01 00 9F 06 0A 4F 53 45 2E 56 41 53 2E 30 31 DF EE 4B 01 00 DF EE 2E 01 10 DF EE 53 01 06",
     "SmartTap": "DF EE 2D 01 8E 9F 06 09 A0 00 00 04 76 D0 00 01 11 DF EE 4B 01 00 DF EE 2E 01 10 DF EE 53 01 04",
-    "Discover, Pulse D Pas": "DF EE 2D 01 B0 9F 06 07 A0 00 00 01 52 40 10 DF EE 4B 01 01 DF EE 2E 01 10 DF EE 54 06 06 00 B0 06 09 B0 DF EE 4D 01 74 DF EE 59 01 06 DF EE 53 01 02",
 }
-RX_ORDER = ["9C resp g0", "9F02 resp g0", "9F53 resp g0", "DFEE0C resp g0", "DFEE0F resp g0", "DFEE28 resp g0", "DFEE29 resp g0", "DFEE64 resp g0", "DFEF06 resp g0", "DFEF07 resp g0", "DFEE68 resp g0", "DFEE6A resp g0", "DFEE75 resp g0", "DFEE7C resp g0", "DFEE7F resp g0", "DFEE44 resp g0", "DFEE35 resp g0", "DF8126 resp g0", "DFEE7E resp g0", "DFEE1C resp g0", "DF8122 resp g0", "DF8120 resp g0", "DF8121 resp g0", "DF812D resp g0", "DF8130 resp g0", "DFED18 resp g0", "DFEE1D resp g0", "DFEE3B resp g0", "DFEF36 resp g0", "DFEF4B resp g0", "DFEF3D resp g0", "DFEF29 resp g0", "DFEE37 resp g0", "DFEE38 resp g0", "DFEF04 resp g0", "DFED59 resp g0", "DFED7C resp g0", "DFED46 resp g0", "DFEF72 resp g0", "9A resp g80", "9C resp g80", "5F2A resp g80", "5F36 resp g80", "5F57 resp g80", "9F01 resp g80", "9F02 resp g80", "9F03 resp g80", "9F09 resp g80", "9F15 resp g80", "9F16 resp g80", "9F1A resp g80", "9F1C resp g80", "9F1D resp g80", "9F1E resp g80", "9F35 resp g80", "9F40 resp g80", "9F4E resp g80", "9F53 resp g80", "9F6D resp g80", "9F7E resp g80", "DFEE28 resp g80", "DFEE29 resp g80", "DFEE60 resp g80", "DFEE62 resp g80", "DFEE63 resp g80", "DFEE34 resp g80", "DFEE6B resp g80", "DF8108 resp g80", "DF8109 resp g80", "DF810A resp g80", "DF810D resp g80", "DF8126 resp g80", "DFEE37 resp g80", "DFEE38 resp g80", "DF8122 resp g80", "DF8120 resp g80", "DF8121 resp g80", "DF8117 resp g80", "DF8118 resp g80", "DF8119 resp g80", "DF811A resp g80", "DF811B resp g80", "DF811C resp g80", "DF811D resp g80", "DF811E resp g80", "DF811F resp g80", "DF8123 resp g80", "DF8124 resp g80", "DF8125 resp g80", "DF812C resp g80", "DFEE0F resp g80", "DFEF0F resp g80", "9C resp g90", "5F2A resp g90", "5F36 resp g90", "9F02 resp g90", "9F03 resp g90", "9F1B resp g90", "9F33 resp g90", "9F35 resp g90", "9F66 resp g90", "DFEE67 resp g90", "DFEE34 resp g90", "DFEE35 resp g90", "DF8126 resp g90", "DF8122 resp g90", "DF8120 resp g90", "DF8121 resp g90", "9A resp gA0", "9C resp gA0", "5F2A resp gA0", "5F36 resp gA0", "9F02 resp gA0", "9F03 resp gA0", "9F09 resp gA0", "9F15 resp gA0", "9F1A resp gA0", "9F1B resp gA0", "9F33 resp gA0", "9F35 resp gA0", "9F4E resp gA0", "9F6D resp gA0", "9F6E resp gA0", "DFEE34 resp gA0", "DFEE35 resp gA0", "DF8126 resp gA0", "DF8122 resp gA0", "DF8120 resp gA0", "DF8121 resp gA0", "DFED7F resp gA0", "DFEE0F resp gA0", "DFEF53 resp gA0", "DFEE5C resp gA0", "DFEF19 resp gA0", "9C resp gB0", "5F2A resp gB0", "5F36 resp gB0", "9F02 resp gB0", "9F03 resp gB0", "9F09 resp gB0", "9F1A resp gB0", "9F1B resp gB0", "9F33 resp gB0", "9F35 resp gB0", "9F66 resp gB0", "DFEE74 resp gB0", "DFEE34 resp gB0", "DFEE35 resp gB0", "DF8126 resp gB0", "DF8122 resp gB0", "DF8120 resp gB0", "DF8121 resp gB0", "DF8123 resp gB0", "DF8124 resp gB0", "9C resp gC0", "5F2A resp gC0", "5F36 resp gC0", "9F02 resp gC0", "9F03 resp gC0", "9F09 resp gC0", "9F1A resp gC0", "9F1B resp gC0", "9F33 resp gC0", "9F35 resp gC0", "9F58 resp gC0", "9F59 resp gC0", "9F5A resp gC0", "9F5D resp gC0", "9F5E resp gC0", "9F5F resp gC0", "DFEE2A resp gC0", "DFEE2B resp gC0", "DFEE2C resp gC0", "DFEE34 resp gC0", "DF8126 resp gC0", "DF8122 resp gC0", "DF8120 resp gC0", "DF8121 resp gC0", "DF8124 resp gC0", "DFEF56 resp gC0", "DFEE3B resp g8E", "DFED02 resp g8E", "DFED04 resp g8E", "DFED05 resp g8E", "DFED27 resp g8E", "American Express", "MasterCard Credit/Debit (Global)", "Maestro (Debit)", "VISA Debit/Credit (Classic)", "VISA Electron", "VISA Interlink", "JCB J Smart Credit", "Discover Expresspay (ZIP)", "INTERAC", "Discover, Pulse D Pas", "VISA Plus", "AppleVas", "SmartTap", "Discover, Pulse D Pas"]
 
-# =====================================================================
-#  Docklight -> NGAT helper functions (auto generated, do not edit)
-# =====================================================================
-class _EmptyT(object):
-    def __str__(self): return ""
-    def __repr__(self): return "Empty"
-    def __nonzero__(self): return False
-    def __bool__(self): return False
-    def __int__(self): return 0
-    def __float__(self): return 0.0
-EMPTY = _EmptyT()
+replies = []         # replies of the last command
+quiet_until = 0
+received = ""        # everything received since clear_replies()
+no_reply_since = None
+watch = Stopwatch.StartNew()
 
-def vb_isempty(x): return x is EMPTY
 
-def vb_num(x):
-    if x is EMPTY or x is None or x == "": return 0
-    if x is True: return -1
-    if x is False: return 0
-    if isinstance(x, (int, long, float)): return x
-    s = str(x).strip()
-    try:
-        if s.lower().startswith("&h"): return int(s[2:], 16)
-        if "." in s: return float(s)
-        return int(s)
-    except Exception:
-        return x
-
-def _isnum(x):
-    if isinstance(x, bool): return True
-    if isinstance(x, (int, long, float)): return True
-    return False
-
-def _cmpv(a, b):
-    if a is EMPTY: a = 0 if _isnum(b) else ""
-    if b is EMPTY: b = 0 if _isnum(a) else ""
-    if _isnum(a) and not _isnum(b):
-        try: b = float(str(b))
-        except Exception: a = str(a)
-    elif _isnum(b) and not _isnum(a):
-        try: a = float(str(a))
-        except Exception: b = str(b)
-    if a is True: a = -1
-    if b is True: b = -1
-    if a is False: a = 0
-    if b is False: b = 0
-    return a, b
-
-def vb_eq(a, b): a, b = _cmpv(a, b); return a == b
-def vb_ne(a, b): a, b = _cmpv(a, b); return a != b
-def vb_lt(a, b): a, b = _cmpv(a, b); return a < b
-def vb_gt(a, b): a, b = _cmpv(a, b); return a > b
-def vb_le(a, b): a, b = _cmpv(a, b); return a <= b
-def vb_ge(a, b): a, b = _cmpv(a, b); return a >= b
-
-def truthy(x):
-    if x is EMPTY or x is None: return False
-    if isinstance(x, basestring):
-        n = vb_num(x)
-        if isinstance(n, basestring): return len(n) > 0
-        return n != 0
-    return bool(x)
-
-def vb_and(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) and truthy(b)
-    try: return int(vb_num(a)) & int(vb_num(b))
-    except Exception: return truthy(a) and truthy(b)
-
-def vb_or(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) or truthy(b)
-    try: return int(vb_num(a)) | int(vb_num(b))
-    except Exception: return truthy(a) or truthy(b)
-
-def vb_add(a, b):
-    if isinstance(a, basestring) and isinstance(b, basestring): return a + b
-    return vb_num(a) + vb_num(b)
-
-def vb_sub(a, b): return vb_num(a) - vb_num(b)
-
-def vb_str(x):
-    if x is True: return "True"
-    if x is False: return "False"
-    if isinstance(x, float) and x == int(x): return str(int(x))
-    return str(x)
-
-def cat(*a): return "".join(vb_str(x) for x in a)
-def vb_int(x): return int(vb_num(x))
-def vb_fix(x): return int(vb_num(x))
-def vb_float(x): return float(vb_num(x))
-def vb_asc(x): return ord(str(x)[0])
-def vb_len(x): return len(vb_str(x))
-def vb_left(s, n): return vb_str(s)[:int(vb_num(n))]
-def vb_right(s, n):
-    n = int(vb_num(n)); s = vb_str(s)
-    return s[-n:] if n > 0 else ""
-def vb_mid(s, st, n=None):
-    s = vb_str(s); st = int(vb_num(st)) - 1
-    return s[st:] if n is None else s[st:st + int(vb_num(n))]
-def vb_hex(x): return "%X" % int(vb_num(x))
-def vb_trim(x): return vb_str(x).strip()
-def vb_ltrim(x): return vb_str(x).lstrip()
-def vb_rtrim(x): return vb_str(x).rstrip()
-def vb_ucase(x): return vb_str(x).upper()
-def vb_lcase(x): return vb_str(x).lower()
-def vb_instr(a, b, c=None):
-    if c is None: return vb_str(a).find(vb_str(b)) + 1
-    return vb_str(b).find(vb_str(c), int(vb_num(a)) - 1) + 1
-def vb_replace(s, a, b): return vb_str(s).replace(vb_str(a), vb_str(b))
-def vb_split(s, d=" "): return vb_str(s).split(vb_str(d))
-def vb_join(a, d=" "): return vb_str(d).join(vb_str(x) for x in a)
-def vb_isnumeric(x): return not isinstance(vb_num(x), basestring)
-def vb_rnd(*a):
-    import random
-    return random.random()
-def vb_noop(*a): return None
-def vb_timer():
-    t = time.localtime()
-    return t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec + (time.time() % 1)
-def vb_array(*a): return list(a)
-def vb_ubound(a): return len(a) - 1
-def vb_lbound(a): return 0
-def vb_space(n): return " " * int(vb_num(n))
-def vb_now(): return time.strftime("%Y/%m/%d %H:%M:%S")
-def vb_sqr(x): return vb_num(x) ** 0.5
-def vb_strreverse(x): return vb_str(x)[::-1]
-def vb_dim(*n):
-    if not n: return []
-    if len(n) == 1: return [EMPTY] * (int(vb_num(n[0])) + 1)
-    return [vb_dim(*n[1:]) for i in range(int(vb_num(n[0])) + 1)]
-def vb_quit(*a): raise SystemExit()
-def vb_unsupported(txt):
-    warn("Docklight statement not converted: " + txt)
-    return 0
-
-# ---------------- log / dialogs ----------------
-def log(*a):
-    txt = "".join(vb_str(x) for x in a)
-    for ln in txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        if ln.strip():
-            DL.SetWindowText("Black", ln)
-
-def fail(msg):
-    DL.fails = DL.fails + 1
-    DL.SetWindowText("Red", "***** FAIL ***** " + vb_str(msg))
-
-def warn(msg):
-    DL.warnings = DL.warnings + 1
-    DL.SetWindowText("Orange", "Warning: " + vb_str(msg))
-
-def pause(ms=0):
-    time.sleep(vb_num(ms) / 1000.0)
-
-def msgbox(text, flags=0, title=""):
-    flags = int(vb_num(flags)) & 7
-    text = vb_str(text)
-    r = DL.ShowMessageBox(vb_str(title), text, 0)
-    ok = (r == 1)
-    if flags == 0: return 1
-    if flags == 1: return 1 if ok else 2
-    if flags in (3, 4): return 6 if ok else 7
-    if flags == 5: return 4 if ok else 2
-    return 1 if ok else 2
-
-def inputbox(prompt, title="", default=""):
-    try:
-        import clr
-        clr.AddReference("Microsoft.VisualBasic")
-        from Microsoft.VisualBasic import Interaction
-        return Interaction.InputBox(vb_str(prompt), vb_str(title), vb_str(default), -1, -1)
-    except Exception as e:
-        warn("InputBox not available (" + str(e) + "), default value used: " + vb_str(default))
-        return default
-
-def StepPrompt(txt):
-    log(txt)
-    msgbox(txt, 0, "Test Step")
-
-def MyDebug(txt):
-    log(txt, " = ", result)
-
-def ReverseResult(x):
-    global result
-    if vb_eq(x, 1): result = 0
-    elif vb_eq(x, 0): result = 1
-
-_step = [0]
-def PrintMyResult(x):
-    _step[0] = _step[0] + 1
-    if (not truthy(x)) or vb_ne(errCnt, 0):
-        fail("Result = FAILED (check point %d)" % _step[0])
+def send(name, timeout_ms):
+    # SendIOCommand is used because SendCommand can fail after a command without reply
+    global received, no_reply_since, quiet_until
+    start = now_ms()
+    DL.SendIOCommand("IDG", COMMANDS[name], timeout_ms, 1)
+    del replies[:]
+    if now_ms() - start < timeout_ms:       # else: no reply, the slots still hold the previous one
+        read_replies()
+    received += " " + " ".join(replies)
+    if replies:
+        no_reply_since = None
+        quiet_until = 0
     else:
-        log("Result = PASSED (check point %d)" % _step[0])
+        DL.SetWindowText("Orange", "[" + name + "] no response")
+        no_reply_since = start
+        quiet_until = now_ms() + 3000
+
+
+def wait(name, limit_ms):
+    # 1 = expected reply received since clear_replies(), 0 = not.
+    # Keeps listening for limit_ms; after a send without reply the time already waited counts.
+    global received
+    end = (now_ms() if no_reply_since is None else no_reply_since) + limit_ms
+    while not matches(received, RX[name]):
+        if now_ms() >= end:
+            DL.SetWindowText("Orange", "[" + name + "] not received (" + str(limit_ms) + " ms)")
+            return 0
+        reply = poll(100)
+        if reply:
+            received += " " + reply
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    DL.SetWindowText("Green", "[" + name + "] received")
+    return 1
+
+
+def read_replies():
+    # Copy the replies of the last command from NGAT
+    for i in range(10):
+        try:
+            reply = str(DL.Get_RXResponse(i) or "")
+        except Exception:
+            break
+        if not reply.strip():
+            break
+        replies.append(" ".join(reply.upper().split()))
+
+
+def poll(ms):
+    # Read a frame that arrived without a new command (after a message box, a card ...)
+    try:
+        reply = DL.GetResponse(ms)
+    except Exception:
+        reply = ""
+    reply = spaced(reply) if reply else ""
+    if reply:
+        DL.SetWindowText("Black", "RX (no command sent): " + reply)
+    return reply
+
+
+def clear_replies():
+    # Frames that already arrived do not count any more
+    global received
+    for i in range(20):
+        if not poll(50):
+            break
+    received = ""
+
+
+def message(text, title=""):
+    global no_reply_since
+    left = quiet_until - now_ms()
+    if left > 0:
+        time.sleep(left / 1000.0)       # NGAT can lose a frame right after "Get Response Failed"
+    DL.ShowMessageBox(title, text, 0)
+    no_reply_since = None               # the operator did something: listen the full time again
+    return 1
+
+
+def log(text):
+    for line in text.splitlines():
+        if line.strip():
+            DL.SetWindowText("Black", line)
+
+
+def fail(text):
+    DL.fails = DL.fails + 1
+    DL.SetWindowText("Red", "***** FAIL ***** " + text)
+
+
+def pause(ms):
+    time.sleep(ms / 1000.0)
+
 
 def summary():
-    if (0 < (DL.fails + DL.warnings)):
+    if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
-# ---------------- Docklight send / receive emulation ----------------
-_last = {"tid": None, "name": "", "rsp": [], "tx": [], "rxname": "", "rx": [], "ms": None}
 
-try:
-    import clr
-    from System.Diagnostics import Stopwatch as _SW
-    _sw = _SW.StartNew()
-    def _now_ms(): return _sw.Elapsed.TotalMilliseconds
-except Exception:
-    def _now_ms(): return time.time() * 1000.0
+def spaced(reply):
+    # GetResponse gives "5669..." : change it to "56 69 ..."
+    return " ".join(re.findall("..", "".join(str(reply).upper().split())))
 
-def _norm(name):
-    return " ".join(vb_str(name).split()).lower()
 
-def _find_seq(name):
-    name = vb_str(name)
-    if name in SEQ: return name
-    n = _norm(name)
-    for k in SEQ:
-        if _norm(k) == n: return k
-    return None
+def now_ms():
+    return watch.Elapsed.TotalMilliseconds
 
-def _find_rx(name):
-    name = vb_str(name)
-    if name in RX: return name
-    n = _norm(name)
-    for k in RX:
-        if _norm(k) == n: return k
-    return None
 
-def _param_bytes(param, fmt):
-    fmt = vb_str(fmt).upper() if fmt is not None else "A"
-    p = vb_str(param)
-    if fmt == "D":
-        return ["%02X" % (int(x) & 0xFF) for x in p.split()]
-    if fmt == "H":
-        return [x.upper().zfill(2) for x in p.split()]
-    return ["%02X" % ord(c) for c in p]
+def matches(reply, pattern):
+    return pattern in reply
 
-def _resp_list():
-    out = []
-    for i in range(10):
-        try:
-            r = DL.Get_RXResponse(i)
-        except Exception:
-            break
-        if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
-    return out
 
-def _bytes(r):
-    h = "".join(vb_str(r).split())
-    return [h[i:i + 2] for i in range(0, len(h), 2)]
+def group0():
+    global errorCounter, result
+    result = wait("9C resp g0", 300)
+    if not result:
+        log("***Parameter Tag 9C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F02 resp g0", 300)
+    if not result:
+        log("***Parameter Tag 9F02 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F53 resp g0", 300)
+    if not result:
+        log("***Parameter Tag 9F53 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE0C resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE0C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE0F resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE0F is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE28 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE28 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE29 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE29 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE64 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE64 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF06 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEF06 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF07 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEF07 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE68 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE68 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE6A resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE6A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE75 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE75 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE7C resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE7C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE7F resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE7F is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE44 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE44 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE35 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE35 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8126 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DF8126 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE7E resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE7E is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE1C resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE1C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8122 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DF8122 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8120 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DF8120 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8121 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DF8121 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF812D resp g0", 300)
+    if not result:
+        log("***Parameter Tag DF812D is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8130 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DF8130 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFED18 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFED18 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE1D resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE1D is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE3B resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE3B is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF36 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEF36 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF4B resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEF4B is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF3D resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEF3D is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF29 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEF29 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE37 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE37 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE38 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEE38 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF04 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEF04 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFED59 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFED59 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFED7C resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFED7C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFED46 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFED46 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF72 resp g0", 300)
+    if not result:
+        log("***Parameter Tag DFEF72 is missing match.")
+        errorCounter = errorCounter + 1
 
-def _match(resp, pat):
-    import re
-    rx = ""
-    for tk in pat.split():
-        if tk == "??": rx += "[0-9A-F]{2} ?"
-        elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
-        else: rx += re.escape(tk) + " ?"
-    return re.search(rx, resp + " ") is not None
-
-def send(name, param=None, fmt=None, tmo=None):
-    """DL.SendSequence replacement: runs the TID of the .txt file"""
-    key = None
-    if (name is None or vb_str(name).strip() == "") and param is not None:
-        key = "RAW " + " ".join(vb_str(param).upper().split())
-        if key not in SEQ: key = None
-    else:
-        key = _find_seq(name)
-    if key is None:
-        warn("Send sequence not found: [" + vb_str(name) + "]")
-        _last.update(tid=None, name=vb_str(name), rsp=[])
-        return False
-    tid, tmpl, frame = SEQ[key]
-    body = tmpl
-    if "??" in tmpl and key[:4] != "RAW ":
-        pb = _param_bytes(param, fmt) if param is not None else []
-        out = []
-        for b in tmpl.split():
-            if b == "??":
-                out.append(pb.pop(0) if pb else "00")
-            else:
-                out.append(b)
-        body = " ".join(out)
-    hdr = "56 69 56 4F 74 65 63 68 32 00".split()
-    bb = body.split()
-    ln = len(bb) - 2
-    _last["tx"] = hdr + bb[:2] + ["%02X" % (ln >> 8), "%02X" % (ln & 0xFF)] + bb[2:] + ["00", "00"]
-    _last["txname"] = key
-    if "DL_OnSend" in globals():
-        try: DL_OnSend()
-        except Exception as e: warn("DL_OnSend: " + str(e))
-    t0 = _now_ms()
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
-        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
-    else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
-    ms = _now_ms() - t0
-    rsp = _resp_list()
-    if not ok:
-        # no response: do not use the reply of the previous command (still in the RX slots)
-        DL.SetWindowText("Orange", "[" + key + "] no response")
-        rsp = []
-    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
-    if "DL_OnReceive" in globals():
-        for r in rsp:
-            nm = ""
-            for k in RX_ORDER:
-                if _match(r, RX[k]):
-                    nm = k
-                    break
-            if nm:
-                _last["rxname"] = nm
-                _last["rx"] = _bytes(r)
-                try: DL_OnReceive()
-                except Exception as e: warn("DL_OnReceive: " + str(e))
-    return ok
-
-def wait(name, count=1, tmo=None):
-    """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
-    key = _find_rx(name)
-    if key is None:
-        warn("Receive sequence not found: [" + vb_str(name) + "]")
-        return 0
-    pat = RX[key]
-    if _last["tid"] is None:
-        DL.SetWindowText("Orange", "No command sent before waiting for [" + key + "]")
-        return 0
-    rsp = _last["rsp"]
-    hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
-    idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
-    if ok and len(hit) >= int(vb_num(count)):
-        # response time is NOT enforced (only the data is checked)
-        DL.SetWindowText("Green", "[" + key + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + key + "] not received")
-    return 0
-
-def reset(*a):
-    return None
-
-def rx_peek(pos, fmt=None):
-    b = _last.get("rx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-
-def rx_name(): return _last.get("rxname", "")
-def rx_data(fmt=None): return " ".join(_last.get("rx", []))
-def tx_peek(pos, fmt=None):
-    b = _last.get("tx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-def tx_name(): return _last.get("txname", "")
-def tx_data(fmt=None): return " ".join(_last.get("tx", []))
-def rx_count(*a): return len(_last.get("rsp", []))
-
-def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
-        return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
-        return "GR"
-    return "NEO1"
 
 # =====================================================================
 #  Converted from GRDP002.pts
 # =====================================================================
 result = 1
-errCnt = 0
-Prompting = ["OFF", "ON"]
-authn = 1
-authnMsg = ""
-ProjectName = "GRDP002"
-errorCounter = EMPTY
-notify = EMPTY
-
-def group0():
-    global errorCounter, result
-    result = wait("9C resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F02 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F02 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F53 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F53 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE0C resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE0C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE0F resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE0F is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE28 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE28 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE29 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE29 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE64 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE64 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF06 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF06 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF07 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF07 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE68 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE68 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE6A resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE6A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE75 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE75 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE7C resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE7C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE7F resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE7F is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE44 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE44 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE35 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE35 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8126 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8126 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE7E resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE7E is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE1C resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE1C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8122 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8122 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8120 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8120 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8121 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8121 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF812D resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF812D is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8130 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8130 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFED18 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFED18 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE1D resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE1D is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE3B resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE3B is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF36 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF36 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF4B resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF4B is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF3D resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF3D is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF29 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF29 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE37 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE37 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE38 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE38 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF04 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF04 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFED59 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFED59 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFED7C resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFED7C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFED46 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFED46 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF72 resp g0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF72 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
+errorCounter = 0
+notify = 0
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: GRDP002")
 try:
-    notify = msgbox("Must load F/W via J-Link before running this case. Click OK to start test.", 0)
-    reset()
-    log("\r\n")
+    message("Must load F/W via J-Link before running this case. Click OK to start test.")
+    notify = 1
+    clear_replies()
     log("--- Get Params (03-02)")
-    send("Get Params (03-02)")
+    send("Get Params (03-02)", 5000)
     pause(1000)
     group0()
-    reset()
-    log("\r\n")
+    clear_replies()
     log("--- Get all Groups (03-06) Group 0")
-    send("Get all Groups (03-06) Group 0")
+    send("Get all Groups (03-06) Group 0", 5000)
     pause(1000)
     group0()
-    reset()
-    log("\r\n")
+    clear_replies()
     log("--- Get all Groups (03-06) Group 80")
-    send("Get all Groups (03-06) Group 80", tmo=300)
+    send("Get all Groups (03-06) Group 80", 1000)
     pause(1000)
-    result = wait("9A resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9C resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("5F2A resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 5F2A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("5F36 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 5F36 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("5F57 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 5F57 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F01 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F01 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F02 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F02 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F03 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F03 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F09 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F09 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F15 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F15 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F16 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F16 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F1A resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F1A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F1C resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F1C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F1D resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F1D is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F1E resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F1E is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F35 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F35 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F40 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F40 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F4E resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F4E is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F53 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F53 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F6D resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F6D is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F7E resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F7E is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE28 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE28 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE29 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE29 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE60 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE60 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE62 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE62 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE63 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE63 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE34 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE34 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE6B resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE6B is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8108 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8108 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8109 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8109 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF810A resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF810A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF810D resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF810D is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8126 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8126 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE37 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE37 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE38 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE38 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8122 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8122 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8120 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8120 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8121 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8121 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8117 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8117 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8118 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8118 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8119 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8119 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF811A resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF811A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF811B resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF811B is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF811C resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF811C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF811D resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF811D is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF811E resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF811E is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF811F resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF811F is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8123 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8123 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8124 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8124 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8125 resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8125 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF812C resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF812C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE0F resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE0F is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF0F resp g80", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF0F is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    reset()
-    log("\r\n")
+    result = wait("9A resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9C resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("5F2A resp g80", 300)
+    if not result:
+        log("***Parameter Tag 5F2A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("5F36 resp g80", 300)
+    if not result:
+        log("***Parameter Tag 5F36 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("5F57 resp g80", 300)
+    if not result:
+        log("***Parameter Tag 5F57 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F01 resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F01 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F02 resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F02 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F03 resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F03 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F09 resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F09 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F15 resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F15 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F16 resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F16 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F1A resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F1A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F1C resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F1C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F1D resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F1D is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F1E resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F1E is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F35 resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F35 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F40 resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F40 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F4E resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F4E is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F53 resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F53 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F6D resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F6D is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F7E resp g80", 300)
+    if not result:
+        log("***Parameter Tag 9F7E is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE28 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DFEE28 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE29 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DFEE29 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE60 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DFEE60 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE62 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DFEE62 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE63 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DFEE63 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE34 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DFEE34 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE6B resp g80", 300)
+    if not result:
+        log("***Parameter Tag DFEE6B is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8108 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8108 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8109 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8109 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF810A resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF810A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF810D resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF810D is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8126 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8126 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE37 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DFEE37 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE38 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DFEE38 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8122 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8122 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8120 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8120 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8121 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8121 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8117 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8117 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8118 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8118 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8119 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8119 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF811A resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF811A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF811B resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF811B is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF811C resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF811C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF811D resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF811D is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF811E resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF811E is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF811F resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF811F is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8123 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8123 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8124 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8124 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8125 resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF8125 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF812C resp g80", 300)
+    if not result:
+        log("***Parameter Tag DF812C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE0F resp g80", 300)
+    if not result:
+        log("***Parameter Tag DFEE0F is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF0F resp g80", 300)
+    if not result:
+        log("***Parameter Tag DFEF0F is missing match.")
+        errorCounter = errorCounter + 1
+    clear_replies()
     log("--- Get all Groups (03-06) Group 90")
-    send("Get all Groups (03-06) Group 90", tmo=300)
+    send("Get all Groups (03-06) Group 90", 1000)
     pause(1000)
-    result = wait("9C resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("5F2A resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 5F2A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("5F36 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 5F36 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F02 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F02 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F03 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F03 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F1B resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F1B is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F33 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F33 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F35 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F35 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F66 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F66 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE67 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE67 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE34 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE34 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE35 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE35 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8126 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8126 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8122 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8122 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8120 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8120 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8121 resp g90", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8121 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    reset()
-    log("\r\n")
+    result = wait("9C resp g90", 300)
+    if not result:
+        log("***Parameter Tag 9C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("5F2A resp g90", 300)
+    if not result:
+        log("***Parameter Tag 5F2A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("5F36 resp g90", 300)
+    if not result:
+        log("***Parameter Tag 5F36 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F02 resp g90", 300)
+    if not result:
+        log("***Parameter Tag 9F02 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F03 resp g90", 300)
+    if not result:
+        log("***Parameter Tag 9F03 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F1B resp g90", 300)
+    if not result:
+        log("***Parameter Tag 9F1B is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F33 resp g90", 300)
+    if not result:
+        log("***Parameter Tag 9F33 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F35 resp g90", 300)
+    if not result:
+        log("***Parameter Tag 9F35 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F66 resp g90", 300)
+    if not result:
+        log("***Parameter Tag 9F66 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE67 resp g90", 300)
+    if not result:
+        log("***Parameter Tag DFEE67 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE34 resp g90", 300)
+    if not result:
+        log("***Parameter Tag DFEE34 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE35 resp g90", 300)
+    if not result:
+        log("***Parameter Tag DFEE35 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8126 resp g90", 300)
+    if not result:
+        log("***Parameter Tag DF8126 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8122 resp g90", 300)
+    if not result:
+        log("***Parameter Tag DF8122 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8120 resp g90", 300)
+    if not result:
+        log("***Parameter Tag DF8120 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8121 resp g90", 300)
+    if not result:
+        log("***Parameter Tag DF8121 is missing match.")
+        errorCounter = errorCounter + 1
+    clear_replies()
     log("--- Get all Groups (03-06) Group A0")
-    send("Get all Groups (03-06) Group A0", tmo=300)
+    send("Get all Groups (03-06) Group A0", 1000)
     pause(1000)
-    result = wait("9A resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9C resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("5F2A resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 5F2A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("5F36 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 5F36 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F02 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F02 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F03 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F03 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F09 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F09 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F15 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F15 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F1A resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F1A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F1B resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F1B is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F33 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F33 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F35 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F35 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F4E resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F4E is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F6D resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F6D is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F6E resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F6E is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE34 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE34 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE35 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE35 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8126 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8126 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8122 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8122 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8120 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8120 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8121 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8121 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFED7F resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFED7F is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE0F resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE0F is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF53 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF53 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE5C resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE5C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF19 resp gA0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF19 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    reset()
-    log("\r\n")
+    result = wait("9A resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9C resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("5F2A resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 5F2A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("5F36 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 5F36 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F02 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9F02 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F03 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9F03 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F09 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9F09 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F15 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9F15 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F1A resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9F1A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F1B resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9F1B is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F33 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9F33 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F35 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9F35 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F4E resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9F4E is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F6D resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9F6D is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F6E resp gA0", 300)
+    if not result:
+        log("***Parameter Tag 9F6E is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE34 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag DFEE34 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE35 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag DFEE35 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8126 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag DF8126 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8122 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag DF8122 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8120 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag DF8120 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8121 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag DF8121 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFED7F resp gA0", 300)
+    if not result:
+        log("***Parameter Tag DFED7F is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE0F resp gA0", 300)
+    if not result:
+        log("***Parameter Tag DFEE0F is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF53 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag DFEF53 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE5C resp gA0", 300)
+    if not result:
+        log("***Parameter Tag DFEE5C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF19 resp gA0", 300)
+    if not result:
+        log("***Parameter Tag DFEF19 is missing match.")
+        errorCounter = errorCounter + 1
+    clear_replies()
     log("--- Get all Groups (03-06) Group B0")
-    send("Get all Groups (03-06) Group B0", tmo=300)
+    send("Get all Groups (03-06) Group B0", 1000)
     pause(1000)
-    result = wait("9C resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("5F2A resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 5F2A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("5F36 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 5F36 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F02 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F02 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F03 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F03 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F09 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F09 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F1A resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F1A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F1B resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F1B is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F33 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F33 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F35 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F35 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F66 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F66 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE74 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE74 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE34 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE34 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE35 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE35 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8126 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8126 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8122 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8122 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8120 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8120 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8121 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8121 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8123 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8123 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8124 resp gB0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8124 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    reset()
-    log("\r\n")
+    result = wait("9C resp gB0", 300)
+    if not result:
+        log("***Parameter Tag 9C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("5F2A resp gB0", 300)
+    if not result:
+        log("***Parameter Tag 5F2A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("5F36 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag 5F36 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F02 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag 9F02 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F03 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag 9F03 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F09 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag 9F09 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F1A resp gB0", 300)
+    if not result:
+        log("***Parameter Tag 9F1A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F1B resp gB0", 300)
+    if not result:
+        log("***Parameter Tag 9F1B is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F33 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag 9F33 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F35 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag 9F35 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F66 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag 9F66 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE74 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag DFEE74 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE34 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag DFEE34 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE35 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag DFEE35 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8126 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag DF8126 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8122 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag DF8122 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8120 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag DF8120 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8121 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag DF8121 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8123 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag DF8123 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8124 resp gB0", 300)
+    if not result:
+        log("***Parameter Tag DF8124 is missing match.")
+        errorCounter = errorCounter + 1
+    clear_replies()
     log("--- Get all Groups (03-06) Group C0")
-    send("Get all Groups (03-06) Group C0", tmo=300)
+    send("Get all Groups (03-06) Group C0", 1000)
     pause(1000)
-    result = wait("9C resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("5F2A resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 5F2A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("5F36 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 5F36 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F02 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F02 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F03 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F03 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F09 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F09 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F1A resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F1A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F1B resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F1B is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F33 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F33 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F35 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F35 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F58 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F58 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F59 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F59 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F5A resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F5A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F5D resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F5D is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F5E resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F5E is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("9F5F resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag 9F5F is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE2A resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE2A is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE2B resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE2B is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE2C resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE2C is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEE34 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE34 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8126 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8126 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8122 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8122 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8120 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8120 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8121 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8121 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DF8124 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DF8124 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFEF56 resp gC0", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEF56 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    reset()
-    log("\r\n")
+    result = wait("9C resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("5F2A resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 5F2A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("5F36 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 5F36 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F02 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F02 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F03 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F03 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F09 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F09 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F1A resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F1A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F1B resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F1B is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F33 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F33 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F35 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F35 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F58 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F58 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F59 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F59 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F5A resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F5A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F5D resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F5D is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F5E resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F5E is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("9F5F resp gC0", 300)
+    if not result:
+        log("***Parameter Tag 9F5F is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE2A resp gC0", 300)
+    if not result:
+        log("***Parameter Tag DFEE2A is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE2B resp gC0", 300)
+    if not result:
+        log("***Parameter Tag DFEE2B is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE2C resp gC0", 300)
+    if not result:
+        log("***Parameter Tag DFEE2C is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEE34 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag DFEE34 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8126 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag DF8126 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8122 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag DF8122 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8120 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag DF8120 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8121 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag DF8121 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DF8124 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag DF8124 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFEF56 resp gC0", 300)
+    if not result:
+        log("***Parameter Tag DFEF56 is missing match.")
+        errorCounter = errorCounter + 1
+    clear_replies()
     log("--- Get all Groups (03-06) Group 8E")
-    send("Get all Groups (03-06) Group 8E", tmo=300)
+    send("Get all Groups (03-06) Group 8E", 1000)
     pause(1000)
-    result = wait("DFEE3B resp g8E", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFEE3B is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFED02 resp g8E", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFED02 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFED04 resp g8E", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFED04 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFED05 resp g8E", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFED05 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("DFED27 resp g8E", 1, 300)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Parameter Tag DFED27 is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    reset()
-    log("\r\n")
+    result = wait("DFEE3B resp g8E", 300)
+    if not result:
+        log("***Parameter Tag DFEE3B is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFED02 resp g8E", 300)
+    if not result:
+        log("***Parameter Tag DFED02 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFED04 resp g8E", 300)
+    if not result:
+        log("***Parameter Tag DFED04 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFED05 resp g8E", 300)
+    if not result:
+        log("***Parameter Tag DFED05 is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("DFED27 resp g8E", 300)
+    if not result:
+        log("***Parameter Tag DFED27 is missing match.")
+        errorCounter = errorCounter + 1
+    clear_replies()
     log("--- Get all AIDs (03-05)")
-    send("Get all AIDs (03-05)", tmo=500)
+    send("Get all AIDs (03-05)", 1000)
     pause(1000)
-    result = wait("American Express", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***American Express resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("MasterCard Credit/Debit (Global)", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***MasterCard Credit/Debit (Global) resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("Maestro (Debit)", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Maestro (Debit) resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("VISA Debit/Credit (Classic)", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***VISA Debit/Credit (Classic) resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("VISA Electron", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***VISA Electron resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("VISA Interlink", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***VISA Interlink resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("JCB J Smart Credit", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***JCB J Smart Credit resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("Discover Expresspay (ZIP)", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Discover Expresspay (ZIP) resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("INTERAC", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***INTERAC resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("Discover, Pulse D Pas", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Discover, Pulse D Pas resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("VISA Plus", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***VISA Plus resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("AppleVas", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***AppleVas resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("SmartTap", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***SmartTap resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    result = wait("Discover, Pulse D Pas", 1, 500)
-    if vb_eq(result, 0):
-        log(cat("\r\n", "***Discover, Pulse D Pas resp is missing match."))
-        errorCounter = vb_add(errorCounter, 1)
-    if vb_ne(errorCounter, 0):
-        log(cat("\r\n", "\r\n", "Found ", errorCounter, " errors in testing. Please check the log file for details."))
+    result = wait("American Express", 500)
+    if not result:
+        log("***American Express resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("MasterCard Credit/Debit (Global)", 500)
+    if not result:
+        log("***MasterCard Credit/Debit (Global) resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("Maestro (Debit)", 500)
+    if not result:
+        log("***Maestro (Debit) resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("VISA Debit/Credit (Classic)", 500)
+    if not result:
+        log("***VISA Debit/Credit (Classic) resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("VISA Electron", 500)
+    if not result:
+        log("***VISA Electron resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("VISA Interlink", 500)
+    if not result:
+        log("***VISA Interlink resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("JCB J Smart Credit", 500)
+    if not result:
+        log("***JCB J Smart Credit resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("Discover Expresspay (ZIP)", 500)
+    if not result:
+        log("***Discover Expresspay (ZIP) resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("INTERAC", 500)
+    if not result:
+        log("***INTERAC resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("Discover, Pulse D Pas", 500)
+    if not result:
+        log("***Discover, Pulse D Pas resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("VISA Plus", 500)
+    if not result:
+        log("***VISA Plus resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("AppleVas", 500)
+    if not result:
+        log("***AppleVas resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("SmartTap", 500)
+    if not result:
+        log("***SmartTap resp is missing match.")
+        errorCounter = errorCounter + 1
+    result = wait("Discover, Pulse D Pas", 500)
+    if not result:
+        log("***Discover, Pulse D Pas resp is missing match.")
+        errorCounter = errorCounter + 1
+    if errorCounter:
+        log("\r\n\r\nFound %s errors in testing. Please check the log file for details." % errorCounter)
         result = 0
 except SystemExit:
     pass
-if not truthy(result):
+if not result:
     fail("Final result = FAILED")
 summary()

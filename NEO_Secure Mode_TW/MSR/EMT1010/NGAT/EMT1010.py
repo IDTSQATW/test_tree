@@ -4,6 +4,7 @@ import sys
 import time
 RetOfStep = True
 Result= True
+CardsChecked = []
 DL.fails = 0
 DL.warnings = 0
 
@@ -25,18 +26,30 @@ if (Result):
             RetOfStep = DL.SendCommand('Retrieve Key Info (81-0C)')
             if (RetOfStep):
                 Result = DL.Check_RXResponse("14 00 00 02 00 00")
+    if not (RetOfStep and Result):
+        Result = False
+        DL.fails=DL.fails+1
+        DL.SetWindowText("red", "Check DUKPT Key Type 81-02 / Retrieve Key Info (81-0C): FAIL")
         
 # C7-36 -- 03
 if (Result):
     RetOfStep = DL.SendCommand('C7-36 -- 03')
     if (RetOfStep):
         DL.Check_RXResponse("C7 00 00 00")	
+    if not (RetOfStep and Result):
+        Result = False
+        DL.fails=DL.fails+1
+        DL.SetWindowText("red", "C7-36 -- 03: FAIL (expected C7 00 00 00)")
 
 # Poll on demand	
 if (Result):
     RetOfStep = DL.SendCommand('Poll on demand')
     if (RetOfStep):
         Result = DL.Check_RXResponse("01 00 00 00")	
+    if not (RetOfStep and Result):
+        Result = False
+        DL.fails=DL.fails+1
+        DL.SetWindowText("red", "Poll on demand: FAIL (expected 01 00 00 00)")
 
 # AT w/ LCD
 if (Result):
@@ -62,6 +75,7 @@ if (Result):
                 EncryptType = DL.Get_EncryptionKeyType_CardData()
                 EncryptMode = DL.Get_EncryptionMode_CardData()
                 if objectMSR!=None:
+                    CardsChecked.append(str(i))
                     DL.SetWindowText("blue", "Track 1:")
                     Track1_CardData = DL.Get_TrackN_CardData(1)
                     DL.SetWindowText("blue", "Track 2:")
@@ -272,6 +286,12 @@ else:
 	DL.fails=DL.fails+1
 				
         
+# Every card must be read and checked, or the test must not end as PASS
+CardsExpected = 6
+if len(CardsChecked) < CardsExpected:
+	DL.fails=DL.fails+1
+	DL.SetWindowText("red", "Only " + str(len(CardsChecked)) + " of " + str(CardsExpected) + " card test(s) checked: FAIL (cards checked: " + " ".join(CardsChecked) + ")")
+
 if(0 < (DL.fails + DL.warnings)):
 	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))
 else:

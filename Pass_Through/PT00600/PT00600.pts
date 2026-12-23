@@ -202,7 +202,7 @@ DL.Pause 100
 If result <> 0 Then
 	DL.ResetReceiveCounter
 	DL.SendSequence "Buzzer 200ms"
-	result = DL.WaitForSequence("LED command status (OK)", 1, 4000)
+	result = DL.WaitForSequence("Buzzer command status (OK)", 1, 4000)
 	ReverseResult(result)
 End If
 DL.Pause 100

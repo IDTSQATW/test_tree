@@ -1,8 +1,8 @@
 TID:GETFirmwareVersionP2 (unnecessary data)
-CMD:29 00
+CMD:56 69 56 4F 74 65 63 68 32 00 29 00 00 00 11 FA 69
 EXR:
 TIMEOUT:1000
-PROTOCOL:IDG
+PROTOCOL:RAWIDG
 
 TID:GETFirmwareVersionP2 (unsupported data)
 CMD:29 00 11

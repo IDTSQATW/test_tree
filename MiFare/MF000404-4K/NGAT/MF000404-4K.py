@@ -1,610 +1,125 @@
-import sys
+# MF000404-4K: read 15 blocks of one sector in the 2nd 2K area.
+# Converted from MF000404-4K.pts. Card: MIFARE Classic 4K, prepared with MF000400-4K.
+# Commands sent by name: command and timeout are in MF000404-4K.txt (TID:...).
+
 import time
+from System.Diagnostics import Stopwatch
+
 RetOfStep = True
-Result= True
+Result = True
 
-Key='0123456789abcdeffedcba9876543210'
-MacKey='0123456789abcdeffedcba9876543210'
-PAN=''
-strKey = '0123456789ABCDEFFEDCBA9876543210'
-
-MIN_TIMEOUT = 1000
-# Docklight send sequences:  name -> (TID in MF000404-4K.txt, command body, original frame)
-SEQ = {
-    "PT Start": ("PT Start", "2C 01 01", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 01 1D 19"),
-    "Antenna Enable": ("Antenna Enable", "28 01 01", "56 69 56 4F 74 65 63 68 32 00 28 01 00 01 01 94 1F"),
-    "Poll for Token (10 sec)": ("Poll for Token (10 sec)", "2C 02 0A 00", "56 69 56 4F 74 65 63 68 32 00 2C 02 00 02 0A 00 B1 E4"),
-    "Antenna Disable": ("Antenna Disable", "28 01 00", "56 69 56 4F 74 65 63 68 32 00 28 01 00 01 00 84 3E"),
-    "PT Stop": ("PT Stop", "2C 01 00", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38"),
-    "d) PT ISO APDU - SELECT PPSE": ("d) PT ISO APDU - SELECT PPSE", "2C 03 00 A4 04 00 0E 32 50 41 59 2E 53 59 53 2E 44 44 46 30 31 00", "56 69 56 4F 74 65 63 68 32 00 2C 03 00 14 00 A4 04 00 0E 32 50 41 59 2E 53 59 53 2E 44 44 46 30 31 00 72 6F"),
-    "Mifare auth - Sector 1": ("Mifare auth - Sector 1", "2C 06 01 01 FF FF FF FF FF FF", "56 69 56 4F 74 65 63 68 32 00 2C 06 00 08 01 01 FF FF FF FF FF FF 4B C8"),
-    "Mifare auth - Sector 32": ("Mifare auth - Sector 32", "2C 06 80 01 FF FF FF FF FF FF", "56 69 56 4F 74 65 63 68 32 00 2C 06 00 08 80 01 FF FF FF FF FF FF 00 00"),
-    "m) MiFare Read Block 0 to F": ("m) MiFare Read Block 0 to F", "2C 07 7F 00", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 7F 00 65 1F"),
-    "n) MiFare Write Sector 0 Block 2 ('11 . . . 11')": ("n) MiFare Write Sector 0 Block 2 ('11 . . . 11')", "2C 08 31 02 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 02 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 85 70"),
-    "o) MiFare Write Sector 0 Block 2 ('00 . . . 00')": ("o) MiFare Write Sector 0 Block 2 ('00 . . . 00')", "2C 08 31 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 D5 76"),
-    "Read 1 Block, starting Block #0": ("Read 1 Block, starting Block #0", "2C 07 31 00", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 31 00 00 00"),
-    "Read 1 Block, starting Block #1": ("Read 1 Block, starting Block #1", "2C 07 31 01", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 31 01 00 00"),
-    "Read 1 Block, starting Block #2": ("Read 1 Block, starting Block #2", "2C 07 31 02", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 31 02 00 00"),
-    "Read 1 Block, starting Block #3": ("Read 1 Block, starting Block #3", "2C 07 31 03", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 31 03 00 00"),
-    "Read 1 Block, starting Block #4": ("Read 1 Block, starting Block #4", "2C 07 71 04", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 71 04 06 94"),
-    "Read 1 Block, starting Block #5": ("Read 1 Block, starting Block #5", "2C 07 71 05", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 71 05 16 B5"),
-    "Read 1 Block, starting Block #6": ("Read 1 Block, starting Block #6", "2C 07 71 06", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 71 06 26 D6"),
-    "Read Block": ("Read Block", "2C 07 31 ??", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 31 ?? 00 00"),
-    "Write Block #1": ("Write Block #1", "2C 08 31 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #2": ("Write Block #2", "2C 08 31 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #4": ("Write Block #4", "2C 08 31 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #5": ("Write Block #5", "2C 08 31 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #6": ("Write Block #6", "2C 08 31 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #8": ("Write Block #8", "2C 08 31 08 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 08 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #9": ("Write Block #9", "2C 08 31 09 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 09 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #10": ("Write Block #10", "2C 08 31 0A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 0A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #12": ("Write Block #12", "2C 08 31 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 0C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #13": ("Write Block #13", "2C 08 31 0D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 0D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #14": ("Write Block #14", "2C 08 31 0E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 0E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #16": ("Write Block #16", "2C 08 31 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #17": ("Write Block #17", "2C 08 31 11 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 11 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #18": ("Write Block #18", "2C 08 31 12 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 12 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #20": ("Write Block #20", "2C 08 31 14 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 14 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #21": ("Write Block #21", "2C 08 31 15 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 15 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #22": ("Write Block #22", "2C 08 31 16 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 16 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #24": ("Write Block #24", "2C 08 31 18 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 18 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #25": ("Write Block #25", "2C 08 31 19 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 19 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #26": ("Write Block #26", "2C 08 31 1A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 1A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #28": ("Write Block #28", "2C 08 71 1C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 1C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #29": ("Write Block #29", "2C 08 71 1D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 1D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #30": ("Write Block #30", "2C 08 71 1E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 1E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #32": ("Write Block #32", "2C 08 71 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #33": ("Write Block #33", "2C 08 71 21 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 21 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #34": ("Write Block #34", "2C 08 71 22 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 22 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #36": ("Write Block #36", "2C 08 71 24 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 24 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #37": ("Write Block #37", "2C 08 71 25 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 25 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #38": ("Write Block #38", "2C 08 71 26 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 26 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #40": ("Write Block #40", "2C 08 71 28 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 28 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #41": ("Write Block #41", "2C 08 71 29 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 29 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #42": ("Write Block #42", "2C 08 71 2A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 2A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #44": ("Write Block #44", "2C 08 71 2C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 2C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #45": ("Write Block #45", "2C 08 71 2D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 2D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #46": ("Write Block #46", "2C 08 71 2E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 2E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #48": ("Write Block #48", "2C 08 71 30 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 30 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #49": ("Write Block #49", "2C 08 71 31 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 31 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #50": ("Write Block #50", "2C 08 71 32 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 32 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #52": ("Write Block #52", "2C 08 71 34 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 34 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #53": ("Write Block #53", "2C 08 71 35 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 35 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #54": ("Write Block #54", "2C 08 71 36 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 36 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #56": ("Write Block #56", "2C 08 71 38 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 38 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #57": ("Write Block #57", "2C 08 71 39 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 39 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #58": ("Write Block #58", "2C 08 71 3A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 3A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #60": ("Write Block #60", "2C 08 71 3C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 3C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #61": ("Write Block #61", "2C 08 71 3D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 3D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write Block #62": ("Write Block #62", "2C 08 71 3E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 71 3E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write 0 to Block #x": ("Write 0 to Block #x", "2C 08 31 ?? 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 ?? 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Write xPlus to Block #x": ("Write xPlus to Block #x", "2C 08 31 ?? ?? 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 ?? ?? 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"),
-    "Read 1 block on block #x": ("Read 1 block on block #x", "2C 07 31 ??", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 31 ?? 00 00"),
-    "Read 15 block started on block #1 (within 1st 2K area)": ("Read 15 block started on block #1 (within 1st 2K area)", "2C 07 3F 01", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 3F 01 78 F2"),
-    "Read 15 block started on block #124 (across 1st and 2nd 2K areas))": ("Read 15 block started on block #124 (across 1st and 2nd 2K areas))", "2C 07 3F 7C", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 3F 7C D7 C8"),
-    "Read 15 block started on block #128 (1st blk of 2nd 2k area)": ("Read 15 block started on block #128 (1st blk of 2nd 2k area)", "2C 07 3F 80", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 3F 80 F9 5B"),
-    "Read 15 block started on block #136 (across blks in 2nd 2K area)": ("Read 15 block started on block #136 (across blks in 2nd 2K area)", "2C 07 3F 88", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 3F 88 78 53"),
-    "RAW 56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38": ("Raw 2C 01 00", "2C 01 00", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38"),
-}
-# Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
+# Expected replies
 RX = {
     "PT command (OK)": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 00",
     "Antenna Enable (OK)": "56 69 56 4F 74 65 63 68 32 00 28 00 00 00 D6 6A",
     "Poll for Token (OK)": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 05",
-    "MiFare Auth Sector 1": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 00 1C 9B",
-    "Mifare Read Block 0-F": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 F0 F0 E2 F4 B7 51 28 04 00 00 00 00 00 21 05 13 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 6D 58",
-    "MiFare Write Accepted": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 00 1C 9B",
-    "Pass Through Stop": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 00 1C 9B",
-    "Activate Transaction ": "56 69 56 4F 74 65 63 68 32 00 02 00",
-    "Read 1 Block OK": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 10",
-    "Read 15 block started on block #1 (within 1st 2K area) resp": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 F0 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 07 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 09 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0B 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 11 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 12 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 13 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 15 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 16 4E",
-    "Read 15 block started on block #124 (across 1st and 2nd 2K areas) resp": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 F0 7D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 7E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 7F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 81 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 82 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 83 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 84 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 85 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 86 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 87 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 88 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 89 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8B 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
-    "Read 15 block started on block #128 (1st blk of 2nd 2k area) resp": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 F0 81 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 82 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 83 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 84 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 85 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 86 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 87 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 88 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 89 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8B 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 BB 6B",
-    "Read 15 block started on block #136 (across blks in 2nd 2K area) resp": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 F0 89 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8B 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8C 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 8F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 91 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 92 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 93 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 94 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 95 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 96 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 97 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 98 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
 }
-RX_ORDER = ["PT command (OK)", "Antenna Enable (OK)", "Poll for Token (OK)", "MiFare Auth Sector 1", "Mifare Read Block 0-F", "MiFare Write Accepted", "Pass Through Stop", "Activate Transaction ", "Read 1 Block OK", "Read 15 block started on block #1 (within 1st 2K area) resp", "Read 15 block started on block #124 (across 1st and 2nd 2K areas) resp", "Read 15 block started on block #128 (1st blk of 2nd 2k area) resp", "Read 15 block started on block #136 (across blks in 2nd 2K area) resp"]
 
-# =====================================================================
-#  Docklight -> NGAT helper functions (auto generated, do not edit)
-# =====================================================================
-class _EmptyT(object):
-    def __str__(self): return ""
-    def __repr__(self): return "Empty"
-    def __nonzero__(self): return False
-    def __bool__(self): return False
-    def __int__(self): return 0
-    def __float__(self): return 0.0
-EMPTY = _EmptyT()
+# Trailer blocks (last block of each sector: keys and access bits) are skipped.
+# Blocks 0-127 are in sectors of 4 blocks, blocks 128-255 in sectors of 16 blocks.
+TRAILER_BLOCKS = list(range(3, 128, 4)) + list(range(143, 256, 16))
 
-def vb_isempty(x): return x is EMPTY
 
-def vb_num(x):
-    if x is EMPTY or x is None or x == "": return 0
-    if x is True: return -1
-    if x is False: return 0
-    if isinstance(x, (int, long, float)): return x
-    s = str(x).strip()
-    try:
-        if s.lower().startswith("&h"): return int(s[2:], 16)
-        if "." in s: return float(s)
-        return int(s)
-    except Exception:
-        return x
+def blocks_reply(first_block, crc=""):
+    # Expected reply of "read 15 blocks": the reader leaves out the trailer blocks,
+    # each block holds block number + 1 followed by 15 x 00 (written by MF000400-4K)
+    blocks = [b for b in range(first_block, 256) if b not in TRAILER_BLOCKS][:15]
+    data = " ".join("%02X" % (b + 1) + " 00" * 15 for b in blocks)
+    return "56 69 56 4F 74 65 63 68 32 00 2C 00 00 F0 " + data + crc
 
-def _isnum(x):
-    if isinstance(x, bool): return True
-    if isinstance(x, (int, long, float)): return True
-    return False
 
-def _cmpv(a, b):
-    if a is EMPTY: a = 0 if _isnum(b) else ""
-    if b is EMPTY: b = 0 if _isnum(a) else ""
-    if _isnum(a) and not _isnum(b):
-        try: b = float(str(b))
-        except Exception: a = str(a)
-    elif _isnum(b) and not _isnum(a):
-        try: a = float(str(a))
-        except Exception: b = str(b)
-    if a is True: a = -1
-    if b is True: b = -1
-    if a is False: a = 0
-    if b is False: b = 0
-    return a, b
+RX["Read 15 block started on block #128 (1st blk of 2nd 2k area) resp"] = blocks_reply(128, crc=" BB 6B")
 
-def vb_eq(a, b): a, b = _cmpv(a, b); return a == b
-def vb_ne(a, b): a, b = _cmpv(a, b); return a != b
-def vb_lt(a, b): a, b = _cmpv(a, b); return a < b
-def vb_gt(a, b): a, b = _cmpv(a, b); return a > b
-def vb_le(a, b): a, b = _cmpv(a, b); return a <= b
-def vb_ge(a, b): a, b = _cmpv(a, b); return a >= b
+replies = []         # replies of the last command
+spent_ms = 0         # response time of the last command
+watch = Stopwatch.StartNew()
 
-def truthy(x):
-    if x is EMPTY or x is None: return False
-    if isinstance(x, basestring):
-        n = vb_num(x)
-        if isinstance(n, basestring): return len(n) > 0
-        return n != 0
-    return bool(x)
 
-def vb_and(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) and truthy(b)
-    try: return int(vb_num(a)) & int(vb_num(b))
-    except Exception: return truthy(a) and truthy(b)
+def send(name):
+    # Send a command of the .txt file
+    start = now_ms()
+    answered = DL.SendCommand(name)
+    keep_replies(name, start, answered)
 
-def vb_or(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) or truthy(b)
-    try: return int(vb_num(a)) | int(vb_num(b))
-    except Exception: return truthy(a) or truthy(b)
 
-def vb_add(a, b):
-    if isinstance(a, basestring) and isinstance(b, basestring): return a + b
-    return vb_num(a) + vb_num(b)
+def keep_replies(name, start, answered):
+    # Copy the replies from NGAT. Without an answer NGAT still holds the previous replies.
+    global spent_ms
+    spent_ms = now_ms() - start
+    del replies[:]
+    if answered:
+        for i in range(10):
+            reply = " ".join(str(DL.Get_RXResponse(i) or "").upper().split())
+            if not reply:
+                break
+            replies.append(reply)
+    if not replies:
+        DL.SetWindowText("Orange", "[" + name + "] no response")
 
-def vb_sub(a, b): return vb_num(a) - vb_num(b)
 
-def vb_str(x):
-    if x is True: return "True"
-    if x is False: return "False"
-    if isinstance(x, float) and x == int(x): return str(int(x))
-    return str(x)
-
-def cat(*a): return "".join(vb_str(x) for x in a)
-def vb_int(x): return int(vb_num(x))
-def vb_fix(x): return int(vb_num(x))
-def vb_float(x): return float(vb_num(x))
-def vb_asc(x): return ord(str(x)[0])
-def vb_len(x): return len(vb_str(x))
-def vb_left(s, n): return vb_str(s)[:int(vb_num(n))]
-def vb_right(s, n):
-    n = int(vb_num(n)); s = vb_str(s)
-    return s[-n:] if n > 0 else ""
-def vb_mid(s, st, n=None):
-    s = vb_str(s); st = int(vb_num(st)) - 1
-    return s[st:] if n is None else s[st:st + int(vb_num(n))]
-def vb_hex(x): return "%X" % int(vb_num(x))
-def vb_trim(x): return vb_str(x).strip()
-def vb_ltrim(x): return vb_str(x).lstrip()
-def vb_rtrim(x): return vb_str(x).rstrip()
-def vb_ucase(x): return vb_str(x).upper()
-def vb_lcase(x): return vb_str(x).lower()
-def vb_instr(a, b, c=None):
-    if c is None: return vb_str(a).find(vb_str(b)) + 1
-    return vb_str(b).find(vb_str(c), int(vb_num(a)) - 1) + 1
-def vb_replace(s, a, b): return vb_str(s).replace(vb_str(a), vb_str(b))
-def vb_split(s, d=" "): return vb_str(s).split(vb_str(d))
-def vb_join(a, d=" "): return vb_str(d).join(vb_str(x) for x in a)
-def vb_isnumeric(x): return not isinstance(vb_num(x), basestring)
-def vb_rnd(*a):
-    import random
-    return random.random()
-def vb_noop(*a): return None
-def vb_timer():
-    t = time.localtime()
-    return t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec + (time.time() % 1)
-def vb_array(*a): return list(a)
-def vb_ubound(a): return len(a) - 1
-def vb_lbound(a): return 0
-def vb_space(n): return " " * int(vb_num(n))
-def vb_now(): return time.strftime("%Y/%m/%d %H:%M:%S")
-def vb_sqr(x): return vb_num(x) ** 0.5
-def vb_strreverse(x): return vb_str(x)[::-1]
-def vb_dim(*n):
-    if not n: return []
-    if len(n) == 1: return [EMPTY] * (int(vb_num(n[0])) + 1)
-    return [vb_dim(*n[1:]) for i in range(int(vb_num(n[0])) + 1)]
-def vb_quit(*a): raise SystemExit()
-def vb_unsupported(txt):
-    warn("Docklight statement not converted: " + txt)
-    return 0
-
-# ---------------- log / dialogs ----------------
-def log(*a):
-    txt = "".join(vb_str(x) for x in a)
-    for ln in txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        if ln.strip():
-            DL.SetWindowText("Black", ln)
-
-def fail(msg):
-    DL.fails = DL.fails + 1
-    DL.SetWindowText("Red", "***** FAIL ***** " + vb_str(msg))
-
-def warn(msg):
-    DL.warnings = DL.warnings + 1
-    DL.SetWindowText("Orange", "Warning: " + vb_str(msg))
-
-def pause(ms=0):
-    time.sleep(vb_num(ms) / 1000.0)
-
-def msgbox(text, flags=0, title=""):
-    flags = int(vb_num(flags)) & 7
-    text = vb_str(text)
-    r = DL.ShowMessageBox(vb_str(title), text, 0)
-    ok = (r == 1)
-    if flags == 0: return 1
-    if flags == 1: return 1 if ok else 2
-    if flags in (3, 4): return 6 if ok else 7
-    if flags == 5: return 4 if ok else 2
-    return 1 if ok else 2
-
-def inputbox(prompt, title="", default=""):
-    try:
-        import clr
-        clr.AddReference("Microsoft.VisualBasic")
-        from Microsoft.VisualBasic import Interaction
-        return Interaction.InputBox(vb_str(prompt), vb_str(title), vb_str(default), -1, -1)
-    except Exception as e:
-        warn("InputBox not available (" + str(e) + "), default value used: " + vb_str(default))
-        return default
-
-def StepPrompt(txt):
-    log(txt)
-    msgbox(txt, 0, "Test Step")
-
-def MyDebug(txt):
-    log(txt, " = ", result)
-
-def ReverseResult(x):
-    global result
-    if vb_eq(x, 1): result = 0
-    elif vb_eq(x, 0): result = 1
-
-_step = [0]
-def PrintMyResult(x):
-    _step[0] = _step[0] + 1
-    if (not truthy(x)) or vb_ne(errCnt, 0):
-        fail("Result = FAILED (check point %d)" % _step[0])
-    else:
-        log("Result = PASSED (check point %d)" % _step[0])
-
-def summary():
-    if (0 < (DL.fails + DL.warnings)):
-        DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
-    else:
-        DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
-
-# ---------------- Docklight send / receive emulation ----------------
-_last = {"tid": None, "name": "", "rsp": [], "tx": [], "rxname": "", "rx": [], "ms": None}
-
-try:
-    import clr
-    from System.Diagnostics import Stopwatch as _SW
-    _sw = _SW.StartNew()
-    def _now_ms(): return _sw.Elapsed.TotalMilliseconds
-except Exception:
-    def _now_ms(): return time.time() * 1000.0
-
-def _norm(name):
-    return " ".join(vb_str(name).split()).lower()
-
-def _find_seq(name):
-    name = vb_str(name)
-    if name in SEQ: return name
-    n = _norm(name)
-    for k in SEQ:
-        if _norm(k) == n: return k
-    return None
-
-def _find_rx(name):
-    name = vb_str(name)
-    if name in RX: return name
-    n = _norm(name)
-    for k in RX:
-        if _norm(k) == n: return k
-    return None
-
-def _param_bytes(param, fmt):
-    fmt = vb_str(fmt).upper() if fmt is not None else "A"
-    p = vb_str(param)
-    if fmt == "D":
-        return ["%02X" % (int(x) & 0xFF) for x in p.split()]
-    if fmt == "H":
-        return [x.upper().zfill(2) for x in p.split()]
-    return ["%02X" % ord(c) for c in p]
-
-def _resp_list():
-    out = []
-    for i in range(10):
-        try:
-            r = DL.Get_RXResponse(i)
-        except Exception:
-            break
-        if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
-    return out
-
-def _bytes(r):
-    h = "".join(vb_str(r).split())
-    return [h[i:i + 2] for i in range(0, len(h), 2)]
-
-def _match(resp, pat):
-    import re
-    rx = ""
-    for tk in pat.split():
-        if tk == "??": rx += "[0-9A-F]{2} ?"
-        elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
-        else: rx += re.escape(tk) + " ?"
-    return re.search(rx, resp + " ") is not None
-
-def send(name, param=None, fmt=None, tmo=None):
-    """DL.SendSequence replacement: runs the TID of the .txt file"""
-    key = None
-    if (name is None or vb_str(name).strip() == "") and param is not None:
-        key = "RAW " + " ".join(vb_str(param).upper().split())
-        if key not in SEQ: key = None
-    else:
-        key = _find_seq(name)
-    if key is None:
-        warn("Send sequence not found: [" + vb_str(name) + "]")
-        _last.update(tid=None, name=vb_str(name), rsp=[])
-        return False
-    tid, tmpl, frame = SEQ[key]
-    body = tmpl
-    if "??" in tmpl and key[:4] != "RAW ":
-        pb = _param_bytes(param, fmt) if param is not None else []
-        out = []
-        for b in tmpl.split():
-            if b == "??":
-                out.append(pb.pop(0) if pb else "00")
-            else:
-                out.append(b)
-        body = " ".join(out)
-    hdr = "56 69 56 4F 74 65 63 68 32 00".split()
-    bb = body.split()
-    ln = len(bb) - 2
-    _last["tx"] = hdr + bb[:2] + ["%02X" % (ln >> 8), "%02X" % (ln & 0xFF)] + bb[2:] + ["00", "00"]
-    _last["txname"] = key
-    if "DL_OnSend" in globals():
-        try: DL_OnSend()
-        except Exception as e: warn("DL_OnSend: " + str(e))
-    t0 = _now_ms()
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
-        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
-    else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
-    ms = _now_ms() - t0
-    rsp = _resp_list()
-    if not ok:
-        # no response: do not use the reply of the previous command (still in the RX slots)
-        DL.SetWindowText("Orange", "[" + key + "] no response")
-        rsp = []
-    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
-    if "DL_OnReceive" in globals():
-        for r in rsp:
-            nm = ""
-            for k in RX_ORDER:
-                if _match(r, RX[k]):
-                    nm = k
-                    break
-            if nm:
-                _last["rxname"] = nm
-                _last["rx"] = _bytes(r)
-                try: DL_OnReceive()
-                except Exception as e: warn("DL_OnReceive: " + str(e))
-    return ok
-
-def wait(name, count=1, tmo=None):
-    """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
-    key = _find_rx(name)
-    if key is None:
-        warn("Receive sequence not found: [" + vb_str(name) + "]")
+def wait(name, limit_ms):
+    # Check the replies of the last command: 1 = expected reply received in time, 0 = not
+    hits = [i for i, reply in enumerate(replies) if RX[name] in reply]
+    if not hits or not DL.Check_RXResponse(hits[0], RX[name], False):
+        DL.SetWindowText("Orange", "[" + name + "] not received")
         return 0
-    pat = RX[key]
-    if _last["tid"] is None:
-        DL.SetWindowText("Orange", "No command sent before waiting for [" + key + "]")
+    if spent_ms > limit_ms:
+        DL.SetWindowText("Red", "[%s] received in %d ms, limit %d ms => too slow" % (name, spent_ms, limit_ms))
         return 0
-    rsp = _last["rsp"]
-    hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
-    idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
-    if ok and len(hit) >= int(vb_num(count)):
-        ms = _last.get("ms")
-        if tmo is not None and ms is not None:
-            lim = vb_num(tmo)
-            if ms > lim:
-                DL.SetWindowText("Red", "[" + key + "] received in %d ms, limit %d ms => too slow" % (int(ms), int(lim)))
-                return 0
-            DL.SetWindowText("Green", "[" + key + "] received in %d ms (limit %d ms)" % (int(ms), int(lim)))
-            return 1
-        DL.SetWindowText("Green", "[" + key + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + key + "] not received")
-    return 0
+    DL.SetWindowText("Green", "[%s] received in %d ms (limit %d ms)" % (name, spent_ms, limit_ms))
+    return 1
 
-def reset(*a):
-    return None
 
-def rx_peek(pos, fmt=None):
-    b = _last.get("rx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
+def step(name, expected, limit_ms):
+    # Send a command and check the reply
+    log(name)
+    send(name)
+    return wait(expected, limit_ms)
 
-def rx_name(): return _last.get("rxname", "")
-def rx_data(fmt=None): return " ".join(_last.get("rx", []))
-def tx_peek(pos, fmt=None):
-    b = _last.get("tx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-def tx_name(): return _last.get("txname", "")
-def tx_data(fmt=None): return " ".join(_last.get("tx", []))
-def rx_count(*a): return len(_last.get("rsp", []))
 
-def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
-        return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
-        return "GR"
-    return "NEO1"
+def log(text):
+    DL.SetWindowText("Black", text)
 
-# =====================================================================
-#  Converted from MF000404-4K.pts
-# =====================================================================
-result = 1
-errCnt = 0
-Prompting = ["OFF", "ON"]
-authn = 1
-authnMsg = ""
-ProjectName = "MF000404-4K"
-Fail = EMPTY
-Found = EMPTY
-i = EMPTY
-index = EMPTY
-j = []
-Pass = EMPTY
-readercheck = EMPTY
-receiveName = EMPTY
-rxBlkVal = EMPTY
-sendName = EMPTY
-Skipped = EMPTY
-txBlkNo = EMPTY
-Written = EMPTY
 
-def DL_OnSend():
-    global sendName, txBlkNo
-    sendName = tx_name()
-    if vb_eq(sendName, "Read 1 block on block #x"):
-        txBlkNo = tx_peek(16)
+def pause(ms):
+    time.sleep(ms / 1000.0)
 
-def DL_OnReceive():
-    global receiveName, rxBlkVal
-    receiveName = rx_name()
-    if vb_eq(receiveName, "Read 1 Block OK"):
-        rxBlkVal = rx_peek(15)
-        log(cat("The value of the 1st byte of Block #", txBlkNo, " is ", rxBlkVal))
 
-def Hello_R():
-    global Fail, Found, Pass, Skipped, Written, i, index, j, result
-    j = vb_array(3, 7, 11, 15, 19, 23, 27, 31, 35, 39, 43, 47, 51, 55, 59, 63, 67, 71, 75, 79, 83, 87, 91, 95, 99, 103, 107, 111, 115, 119, 123, 127, 143, 159, 175, 191, 207, 223, 239, 255)
-    Skipped = 0
-    Written = 0
-    Found = 0
-    i = 1
-    _t1_end = vb_num(255)
-    _t1_step = vb_num(1)
-    while (vb_num(i) <= _t1_end) if _t1_step >= 0 else (vb_num(i) >= _t1_end):
-        index = 0
-        _t2_end = vb_num(39)
-        _t2_step = vb_num(1)
-        while (vb_num(index) <= _t2_end) if _t2_step >= 0 else (vb_num(index) >= _t2_end):
-            if vb_eq(i, j[vb_int(index)]):
-                Found = 1
-            index = vb_num(index) + _t2_step
-        if vb_eq(Found, 1):
-            Skipped = vb_add(Skipped, 1)
-            log(cat("----- #", i, " was SKIPPED -----"))
-        else:
-            log(cat("----- Read Block #", i, " -----"))
-            if vb_le(i, 9):
-                i = cat("00", i)
-            elif truthy(vb_and(vb_gt(i, 9), vb_le(i, 99))):
-                i = cat("0", i)
-            log(cat("i = ", i))
-            reset()
-            send("Read 1 block on block #x", i, "D", tmo=10000)
-            Written = vb_add(Written, 1)
-            result = wait("Read 1 Block OK", 1, 10000)
-            if truthy(vb_and(vb_ne(result, 0), vb_eq(rxBlkVal, vb_add(txBlkNo, 1)))):
-                Pass = vb_add(Pass, 1)
-            else:
-                Fail = vb_add(Fail, 1)
-        Found = 0
-        i = vb_num(i) + _t1_step
-    log(cat("\r\n", "Skipped = ", Skipped, "\r\n", "Written = ", Written))
-    log(cat("\r\n", "PASSED = ", Pass, "\r\n", "FAILED = ", Fail))
+def now_ms():
+    return watch.Elapsed.TotalMilliseconds
+
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: MF000404-4K")
-try:
-    txBlkNo = 0
-    rxBlkVal = 0
-    Pass = 0
-    Fail = 0
-    result = 1
-    send("", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38", "H")
-    pause(200)
-    if vb_ne(result, 0):
-        reset()
-        log(cat("\r\n", "PT Start", "\r\n"))
-        send("PT Start", tmo=3000)
-        result = wait("PT command (OK)", 1, 3000)
-    if vb_ne(result, 0):
-        reset()
-        log(cat("\r\n", "Antenna Enable", "\r\n"))
-        send("Antenna Enable", tmo=3000)
-        result = wait("Antenna Enable (OK)", 1, 3000)
-    if vb_ne(result, 0):
-        msgbox("Press OK, then tap your card (4K) and leave it on landing zone.", 0, "Test step")
-        reset()
-        log(cat("\r\n", "Poll for Token (10 sec)", "\r\n"))
-        send("Poll for Token (10 sec)", tmo=3000)
-        result = wait("Poll for Token (OK)", 1, 3000)
-    readercheck = msgbox("Is this NEO3/ 4 project?", 4)
-    if vb_eq(readercheck, 7):
-        if vb_ne(result, 0):
-            reset()
-            log(cat("\r\n", "Mifare auth - Sector 1", "\r\n"))
-            send("Mifare auth - Sector 1", tmo=3000)
-            result = wait("PT command (OK)", 1, 3000)
-    elif vb_eq(readercheck, 6):
-        if vb_ne(result, 0):
-            reset()
-            log(cat("\r\n", "Mifare auth - Sector 32", "\r\n"))
-            send("Mifare auth - Sector 32", tmo=3000)
-            result = wait("PT command (OK)", 1, 3000)
-    if vb_ne(result, 0):
-        reset()
-        log(cat("\r\n", "Read 15 block started on block #128 (1st blk of 2nd 2k area)", "\r\n"))
-        send("Read 15 block started on block #128 (1st blk of 2nd 2k area)", tmo=3000)
-        result = wait("Read 15 block started on block #128 (1st blk of 2nd 2k area) resp", 1, 3000)
-    send("", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38", "H")
-    pause(200)
-    PrintMyResult(result)
-except SystemExit:
-    pass
-summary()
+
+send("Raw 2C 01 00")         # Pass Through stop, reply not checked
+pause(200)
+result = step("PT Start", "PT command (OK)", 3000)
+if result:
+    result = step("Antenna Enable", "Antenna Enable (OK)", 3000)
+if result:
+    DL.ShowMessageBox("Test step", "Press OK, then tap your card (4K) and leave it on landing zone.", 0)
+    result = step("Poll for Token (10 sec)", "Poll for Token (OK)", 3000)
+
+# NEO3/ NEO4 readers need the authentication of the sector that is read first
+sector = "Sector 32" if DL.ShowMessageBox("", "Is this NEO3/ 4 project?", 0) == 1 else "Sector 1"
+if result:
+    result = step("Mifare auth - " + sector, "PT command (OK)", 3000)
+if result:
+    result = step("Read 15 block started on block #128 (1st blk of 2nd 2k area)",
+                  "Read 15 block started on block #128 (1st blk of 2nd 2k area) resp", 3000)
+
+send("Raw 2C 01 00")         # Pass Through stop
+pause(200)
+
+# ---------------- RESULT ----------------
+if result:
+    log("Result = PASSED")
+else:
+    DL.fails = DL.fails + 1
+    DL.SetWindowText("Red", "***** FAIL ***** Result = FAILED")
+
+if DL.fails + DL.warnings > 0:
+    DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
+else:
+    DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")

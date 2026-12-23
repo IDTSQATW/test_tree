@@ -1,545 +1,188 @@
-import sys
+# Type7_CEPAS1: converted from Type7_CEPAS1.pts
 import time
+from System.Diagnostics import Stopwatch
+
 RetOfStep = True
-Result= True
+Result = True
 
-Key='0123456789abcdeffedcba9876543210'
-MacKey='0123456789abcdeffedcba9876543210'
-PAN=''
-strKey = '0123456789ABCDEFFEDCBA9876543210'
-
-MIN_TIMEOUT = 1000
-# 2C-02 (Poll For Token) response time limit. Spec: "If you get 131 ms around with 2C-02,
-# that is supposed to be expected." (Docklight used 125 ms)
-POLL_2C02_LIMIT_MS = 131
-# Docklight send sequences:  name -> (TID in Type7_CEPAS1.txt, command body, original frame)
-SEQ = {
-    "Std P4T": ("Std P4T", "2C 02 0F 00", "56 69 56 4F 74 65 63 68 32 00 2C 02 00 02 0F 00 4E 11"),
-    "E P4T 00": ("E P4T 00", "2C 0C 0F 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 0C 00 04 0F 00 00 00 D3 DE"),
-    "E P4T 01": ("E P4T 01", "2C 0C 0F 00 00 01", "56 69 56 4F 74 65 63 68 32 00 2C 0C 00 04 0F 00 00 01 C3 FF"),
-    "E P4T 02": ("E P4T 02", "2C 0C 0F 00 00 02", "56 69 56 4F 74 65 63 68 32 00 2C 0C 00 04 0F 00 00 02 F3 9C"),
-    "E P4T 03": ("E P4T 03", "2C 0C 0F 00 00 03", "56 69 56 4F 74 65 63 68 32 00 2C 0C 00 04 0F 00 00 03 E3 BD"),
-    "Cancel Command": ("Cancel Command", "05 01", "56 69 56 4F 74 65 63 68 32 00 05 01 00 00 92 EF"),
-    "PT START": ("PT START", "2C 01 01", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 01 1D 19"),
-    "PT STOP": ("PT STOP", "2C 01 00", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38"),
-    "SELECT OSE": ("SELECT OSE", "2C 03 00 A4 04 00 0A 4F 53 45 2E 56 41 53 2E 30 31 00", "56 69 56 4F 74 65 63 68 32 00 2C 03 00 10 00 A4 04 00 0A 4F 53 45 2E 56 41 53 2E 30 31 00 C9 1E"),
-    "PPSE ": ("PPSE", "2C 03 00 A4 04 00 0E 32 50 41 59 2E 53 59 53 2E 44 44 46 30 31 00", "56 69 56 4F 74 65 63 68 32 00 2C 03 00 14 00 A4 04 00 0E 32 50 41 59 2E 53 59 53 2E 44 44 46 30 31 00 72 6F"),
-    "Select ": ("Select", "2C 03 00 A4 04 00 07 A0 00 00 00 04 10 10 00", "56 69 56 4F 74 65 63 68 32 00 2C 03 00 0D 00 A4 04 00 07 A0 00 00 00 04 10 10 00 3B 56"),
-    "GPO": ("GPO", "2C 03 80 A8 00 00 02 83 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 03 00 08 80 A8 00 00 02 83 00 00 8E EA"),
-    "Read Record": ("Read Record", "2C 03 00 B2 01 0C 00", "56 69 56 4F 74 65 63 68 32 00 2C 03 00 05 00 B2 01 0C 00 B2 61"),
-    "ccc": ("ccc", "2C 03 80 2A 8E 80 04 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 03 00 0A 80 2A 8E 80 04 00 00 00 00 00 34 1F"),
-    "RAW 56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38": ("Raw 2C 01 00", "2C 01 00", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38"),
+# Commands (same as in Type7_CEPAS1.txt)
+COMMANDS = {
+    "E P4T 01": "2C 0C 0F 00 00 01",
+    "PT START": "2C 01 01",
+    "PT STOP": "2C 01 00",
+    "PPSE": "2C 03 00 A4 04 00 0E 32 50 41 59 2E 53 59 53 2E 44 44 46 30 31 00",
+    "Select": "2C 03 00 A4 04 00 07 A0 00 00 00 04 10 10 00",
+    "GPO": "2C 03 80 A8 00 00 02 83 00 00",
+    "Read Record": "2C 03 00 B2 01 0C 00",
+    "ccc": "2C 03 80 2A 8E 80 04 00 00 00 00 00",
+    "Raw 2C 01 00": "2C 01 00",
 }
-# Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
+
+# Expected replies
 RX = {
-    "Type 7 Card Read (OK)": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 05 07",
-    "No Card Read (OK)": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 01 00 7B 8C",
-    "Cancel Command (OK)": "56 69 56 4F 74 65 63 68 32 00 05 00 00 00 D8 A2",
-    "PT Command (OK)": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 00 1C 9B",
-    "CEPAS Card Read (OK)": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 05 02",
     "Passthrough Good response": "56 69 56 4F 74 65 63 68 32 00 2C 00",
 }
-RX_ORDER = ["Type 7 Card Read (OK)", "No Card Read (OK)", "Cancel Command (OK)", "PT Command (OK)", "CEPAS Card Read (OK)", "Passthrough Good response"]
 
-# =====================================================================
-#  Docklight -> NGAT helper functions (auto generated, do not edit)
-# =====================================================================
-class _EmptyT(object):
-    def __str__(self): return ""
-    def __repr__(self): return "Empty"
-    def __nonzero__(self): return False
-    def __bool__(self): return False
-    def __int__(self): return 0
-    def __float__(self): return 0.0
-EMPTY = _EmptyT()
+replies = []         # replies of the last command
+spent_ms = 0         # response time of the last command
+watch = Stopwatch.StartNew()
 
-def vb_isempty(x): return x is EMPTY
 
-def vb_num(x):
-    if x is EMPTY or x is None or x == "": return 0
-    if x is True: return -1
-    if x is False: return 0
-    if isinstance(x, (int, long, float)): return x
-    s = str(x).strip()
+def send(name):
+    # Send a command of the .txt file and keep its replies for wait()
+    global spent_ms
+    del replies[:]
+    start = watch.Elapsed.TotalMilliseconds
+    direct = False
     try:
-        if s.lower().startswith("&h"): return int(s[2:], 16)
-        if "." in s: return float(s)
-        return int(s)
-    except Exception:
-        return x
-
-def _isnum(x):
-    if isinstance(x, bool): return True
-    if isinstance(x, (int, long, float)): return True
-    return False
-
-def _cmpv(a, b):
-    if a is EMPTY: a = 0 if _isnum(b) else ""
-    if b is EMPTY: b = 0 if _isnum(a) else ""
-    if _isnum(a) and not _isnum(b):
-        try: b = float(str(b))
-        except Exception: a = str(a)
-    elif _isnum(b) and not _isnum(a):
-        try: a = float(str(a))
-        except Exception: b = str(b)
-    if a is True: a = -1
-    if b is True: b = -1
-    if a is False: a = 0
-    if b is False: b = 0
-    return a, b
-
-def vb_eq(a, b): a, b = _cmpv(a, b); return a == b
-def vb_ne(a, b): a, b = _cmpv(a, b); return a != b
-def vb_lt(a, b): a, b = _cmpv(a, b); return a < b
-def vb_gt(a, b): a, b = _cmpv(a, b); return a > b
-def vb_le(a, b): a, b = _cmpv(a, b); return a <= b
-def vb_ge(a, b): a, b = _cmpv(a, b); return a >= b
-
-def truthy(x):
-    if x is EMPTY or x is None: return False
-    if isinstance(x, basestring):
-        n = vb_num(x)
-        if isinstance(n, basestring): return len(n) > 0
-        return n != 0
-    return bool(x)
-
-def vb_and(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) and truthy(b)
-    try: return int(vb_num(a)) & int(vb_num(b))
-    except Exception: return truthy(a) and truthy(b)
-
-def vb_or(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) or truthy(b)
-    try: return int(vb_num(a)) | int(vb_num(b))
-    except Exception: return truthy(a) or truthy(b)
-
-def vb_add(a, b):
-    if isinstance(a, basestring) and isinstance(b, basestring): return a + b
-    return vb_num(a) + vb_num(b)
-
-def vb_sub(a, b): return vb_num(a) - vb_num(b)
-
-def vb_str(x):
-    if x is True: return "True"
-    if x is False: return "False"
-    if isinstance(x, float) and x == int(x): return str(int(x))
-    return str(x)
-
-def cat(*a): return "".join(vb_str(x) for x in a)
-def vb_int(x): return int(vb_num(x))
-def vb_fix(x): return int(vb_num(x))
-def vb_float(x): return float(vb_num(x))
-def vb_asc(x): return ord(str(x)[0])
-def vb_len(x): return len(vb_str(x))
-def vb_left(s, n): return vb_str(s)[:int(vb_num(n))]
-def vb_right(s, n):
-    n = int(vb_num(n)); s = vb_str(s)
-    return s[-n:] if n > 0 else ""
-def vb_mid(s, st, n=None):
-    s = vb_str(s); st = int(vb_num(st)) - 1
-    return s[st:] if n is None else s[st:st + int(vb_num(n))]
-def vb_hex(x): return "%X" % int(vb_num(x))
-def vb_trim(x): return vb_str(x).strip()
-def vb_ltrim(x): return vb_str(x).lstrip()
-def vb_rtrim(x): return vb_str(x).rstrip()
-def vb_ucase(x): return vb_str(x).upper()
-def vb_lcase(x): return vb_str(x).lower()
-def vb_instr(a, b, c=None):
-    if c is None: return vb_str(a).find(vb_str(b)) + 1
-    return vb_str(b).find(vb_str(c), int(vb_num(a)) - 1) + 1
-def vb_replace(s, a, b): return vb_str(s).replace(vb_str(a), vb_str(b))
-def vb_split(s, d=" "): return vb_str(s).split(vb_str(d))
-def vb_join(a, d=" "): return vb_str(d).join(vb_str(x) for x in a)
-def vb_isnumeric(x): return not isinstance(vb_num(x), basestring)
-def vb_rnd(*a):
-    import random
-    return random.random()
-def vb_noop(*a): return None
-def vb_timer():
-    t = time.localtime()
-    return t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec + (time.time() % 1)
-def vb_array(*a): return list(a)
-def vb_ubound(a): return len(a) - 1
-def vb_lbound(a): return 0
-def vb_space(n): return " " * int(vb_num(n))
-def vb_now(): return time.strftime("%Y/%m/%d %H:%M:%S")
-def vb_sqr(x): return vb_num(x) ** 0.5
-def vb_strreverse(x): return vb_str(x)[::-1]
-def vb_dim(*n):
-    if not n: return []
-    if len(n) == 1: return [EMPTY] * (int(vb_num(n[0])) + 1)
-    return [vb_dim(*n[1:]) for i in range(int(vb_num(n[0])) + 1)]
-def vb_quit(*a): raise SystemExit()
-def vb_unsupported(txt):
-    warn("Docklight statement not converted: " + txt)
-    return 0
-
-# ---------------- log / dialogs ----------------
-def log(*a):
-    txt = "".join(vb_str(x) for x in a)
-    for ln in txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        if ln.strip():
-            DL.SetWindowText("Black", ln)
-
-def fail(msg):
-    DL.fails = DL.fails + 1
-    DL.SetWindowText("Red", "***** FAIL ***** " + vb_str(msg))
-
-def warn(msg):
-    DL.warnings = DL.warnings + 1
-    DL.SetWindowText("Orange", "Warning: " + vb_str(msg))
-
-def pause(ms=0):
-    time.sleep(vb_num(ms) / 1000.0)
-
-def msgbox(text, flags=0, title=""):
-    flags = int(vb_num(flags)) & 7
-    text = vb_str(text)
-    r = DL.ShowMessageBox(vb_str(title), text, 0)
-    ok = (r == 1)
-    if flags == 0: return 1
-    if flags == 1: return 1 if ok else 2
-    if flags in (3, 4): return 6 if ok else 7
-    if flags == 5: return 4 if ok else 2
-    return 1 if ok else 2
-
-def inputbox(prompt, title="", default=""):
-    try:
-        import clr
-        clr.AddReference("Microsoft.VisualBasic")
-        from Microsoft.VisualBasic import Interaction
-        return Interaction.InputBox(vb_str(prompt), vb_str(title), vb_str(default), -1, -1)
+        ok = DL.SendCommand(name)
     except Exception as e:
-        warn("InputBox not available (" + str(e) + "), default value used: " + vb_str(default))
-        return default
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + name + ") failed (" + str(e) + "), sent with SendIOCommand")
+        direct = True
+        start = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand("IDG", COMMANDS[name], TIMEOUTS.get(name, 5000), 1)
+        ok = True
+    spent_ms = watch.Elapsed.TotalMilliseconds - start
+    # NGAT's own time ("Time Spent") does not include its work after the reply; 0 is a valid value
+    if ok and not direct and 0 <= int(DL.nSpentTime) <= spent_ms:
+        spent_ms = int(DL.nSpentTime)
+    if ok:
+        read_replies()
+    if not replies:
+        DL.SetWindowText("Orange", "[" + name + "] no response")
 
-def StepPrompt(txt):
-    log(txt)
-    msgbox(txt, 0, "Test Step")
 
-def MyDebug(txt):
-    log(txt, " = ", result)
+def wait(name, limit_ms, count=1):
+    # Check the replies of the last command: 1 = expected reply received, 0 = not.
+    # A reply that takes longer than limit_ms is a failure.
+    hits = [i for i, reply in enumerate(replies) if matches(reply, RX[name])]
+    first = hits[0] if hits else 0
+    if not DL.Check_RXResponse(first, RX[name], False) or len(hits) < count:
+        DL.SetWindowText("Orange", "[" + name + "] not received")
+        return 0
+    if spent_ms > limit_ms:
+        DL.SetWindowText("Red", "[%s] received in %d ms, limit %d ms => too slow" % (name, spent_ms, limit_ms))
+        return 0
+    DL.SetWindowText("Green", "[%s] received in %d ms (limit %d ms)" % (name, spent_ms, limit_ms))
+    return 1
 
-def ReverseResult(x):
-    global result
-    if vb_eq(x, 1): result = 0
-    elif vb_eq(x, 0): result = 1
 
-_step = [0]
-def PrintMyResult(x):
-    _step[0] = _step[0] + 1
-    if (not truthy(x)) or vb_ne(errCnt, 0):
-        fail("Result = FAILED (check point %d)" % _step[0])
-    else:
-        log("Result = PASSED (check point %d)" % _step[0])
+def read_replies():
+    # Copy the replies of the last command from NGAT
+    for i in range(10):
+        try:
+            reply = str(DL.Get_RXResponse(i) or "")
+        except Exception:
+            break
+        if not reply.strip():
+            break
+        replies.append(" ".join(reply.upper().split()))
+
+
+def log(text):
+    DL.SetWindowText("Black", text)
+
+
+def fail(text):
+    DL.fails = DL.fails + 1
+    DL.SetWindowText("Red", "***** FAIL ***** " + text)
+
+
+def pause(ms):
+    time.sleep(ms / 1000.0)
+
 
 def summary():
-    if (0 < (DL.fails + DL.warnings)):
+    if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
-# ---------------- Docklight send / receive emulation ----------------
-_last = {"tid": None, "name": "", "rsp": [], "tx": [], "rxname": "", "rx": [], "ms": None}
 
-try:
-    import clr
-    from System.Diagnostics import Stopwatch as _SW
-    _sw = _SW.StartNew()
-    def _now_ms(): return _sw.Elapsed.TotalMilliseconds
-except Exception:
-    def _now_ms(): return time.time() * 1000.0
+def matches(reply, pattern):
+    return pattern in reply
 
-def _norm(name):
-    return " ".join(vb_str(name).split()).lower()
 
-def _find_seq(name):
-    name = vb_str(name)
-    if name in SEQ: return name
-    n = _norm(name)
-    for k in SEQ:
-        if _norm(k) == n: return k
-    return None
-
-def _find_rx(name):
-    name = vb_str(name)
-    if name in RX: return name
-    n = _norm(name)
-    for k in RX:
-        if _norm(k) == n: return k
-    return None
-
-def _param_bytes(param, fmt):
-    fmt = vb_str(fmt).upper() if fmt is not None else "A"
-    p = vb_str(param)
-    if fmt == "D":
-        return ["%02X" % (int(x) & 0xFF) for x in p.split()]
-    if fmt == "H":
-        return [x.upper().zfill(2) for x in p.split()]
-    return ["%02X" % ord(c) for c in p]
-
-def _resp_list():
-    out = []
-    for i in range(10):
-        try:
-            r = DL.Get_RXResponse(i)
-        except Exception:
-            break
-        if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
-    return out
-
-def _bytes(r):
-    h = "".join(vb_str(r).split())
-    return [h[i:i + 2] for i in range(0, len(h), 2)]
-
-def _match(resp, pat):
-    import re
-    rx = ""
-    for tk in pat.split():
-        if tk == "??": rx += "[0-9A-F]{2} ?"
-        elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
-        else: rx += re.escape(tk) + " ?"
-    return re.search(rx, resp + " ") is not None
-
-# TIMEOUT of each TID, copied from Type7_CEPAS1.txt (used when SendCommand fails)
-TID_TIMEOUT = {
-    'Std P4T': 16000,
-    'E P4T 00': 16000,
-    'E P4T 01': 16000,
-    'E P4T 02': 16000,
-    'E P4T 03': 16000,
-    'Cancel Command': 5000,
-    'PT START': 2000,
-    'PT STOP': 5000,
-    'SELECT OSE': 5000,
-    'PPSE': 1000,
-    'Select': 1000,
-    'GPO': 1000,
-    'Read Record': 1000,
-    'ccc': 1000,
-    'Raw 2C 01 00': 5000,
-}
-
-def send(name, param=None, fmt=None, tmo=None):
-    """DL.SendSequence replacement: runs the TID of the .txt file"""
-    key = None
-    if (name is None or vb_str(name).strip() == "") and param is not None:
-        key = "RAW " + " ".join(vb_str(param).upper().split())
-        if key not in SEQ: key = None
-    else:
-        key = _find_seq(name)
-    if key is None:
-        warn("Send sequence not found: [" + vb_str(name) + "]")
-        _last.update(tid=None, name=vb_str(name), rsp=[])
-        return False
-    tid, tmpl, frame = SEQ[key]
-    body = tmpl
-    if "??" in tmpl and key[:4] != "RAW ":
-        pb = _param_bytes(param, fmt) if param is not None else []
-        out = []
-        for b in tmpl.split():
-            if b == "??":
-                out.append(pb.pop(0) if pb else "00")
-            else:
-                out.append(b)
-        body = " ".join(out)
-    hdr = "56 69 56 4F 74 65 63 68 32 00".split()
-    bb = body.split()
-    ln = len(bb) - 2
-    _last["tx"] = hdr + bb[:2] + ["%02X" % (ln >> 8), "%02X" % (ln & 0xFF)] + bb[2:] + ["00", "00"]
-    _last["txname"] = key
-    if "DL_OnSend" in globals():
-        try: DL_OnSend()
-        except Exception as e: warn("DL_OnSend: " + str(e))
-    t0 = _now_ms()
-    used_io = (body != tmpl)
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
-        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
-    else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        try:
-            ok = DL.SendCommand(tid)
-        except Exception as e:
-            used_io = True
-            # NGAT sometimes cannot run a TID that IS in the .txt ("not found" / null
-            # reference error): send the same command directly instead
-            DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "): command sent directly")
-            t0 = _now_ms()
-            DL.SendIOCommand("IDG", body, TID_TIMEOUT.get(tid, 5000), 1)
-            ok = len(_resp_list()) > 0
-    ms = _now_ms() - t0
-    # Use NGAT's own TX -> RX time (the "Time Spent" in the log). The stopwatch above also
-    # counts NGAT's work after the RX (logging etc., ~20 ms). 0 is a valid value: NGAT
-    # prints "Time Spent:0MS" when the reply comes in < 1 ms. Keep the stopwatch value
-    # only if NGAT gives no usable time.
-    try:
-        ns = int(DL.nSpentTime)
-        if ok and not used_io and 0 <= ns <= ms:   # NGAT time is only known for SendCommand
-            ms = ns
-    except Exception:
-        pass
-    rsp = _resp_list()
-    if not ok:
-        # no response: do not use the reply of the previous command (still in the RX slots)
-        DL.SetWindowText("Orange", "[" + key + "] no response")
-        rsp = []
-    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
-    if "DL_OnReceive" in globals():
-        for r in rsp:
-            nm = ""
-            for k in RX_ORDER:
-                if _match(r, RX[k]):
-                    nm = k
-                    break
-            if nm:
-                _last["rxname"] = nm
-                _last["rx"] = _bytes(r)
-                try: DL_OnReceive()
-                except Exception as e: warn("DL_OnReceive: " + str(e))
-    return ok
-
-def wait(name, count=1, tmo=None):
-    """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
-    key = _find_rx(name)
-    if key is None:
-        warn("Receive sequence not found: [" + vb_str(name) + "]")
-        return 0
-    pat = RX[key]
-    if _last["tid"] is None:
-        DL.SetWindowText("Orange", "No command sent before waiting for [" + key + "]")
-        return 0
-    rsp = _last["rsp"]
-    hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
-    idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
-    if ok and len(hit) >= int(vb_num(count)):
-        ms = _last.get("ms")
-        if tmo is not None and ms is not None:
-            lim = vb_num(tmo)
-            if ms > lim:
-                DL.SetWindowText("Red", "[" + key + "] received in %d ms, limit %d ms => too slow" % (int(ms), int(lim)))
-                return 0
-            DL.SetWindowText("Green", "[" + key + "] received in %d ms (limit %d ms)" % (int(ms), int(lim)))
-            return 1
-        DL.SetWindowText("Green", "[" + key + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + key + "] not received")
-    return 0
-
-def reset(*a):
-    return None
-
-def rx_peek(pos, fmt=None):
-    b = _last.get("rx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-
-def rx_name(): return _last.get("rxname", "")
-def rx_data(fmt=None): return " ".join(_last.get("rx", []))
-def tx_peek(pos, fmt=None):
-    b = _last.get("tx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-def tx_name(): return _last.get("txname", "")
-def tx_data(fmt=None): return " ".join(_last.get("tx", []))
-def rx_count(*a): return len(_last.get("rsp", []))
-
-def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
-        return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
-        return "GR"
-    return "NEO1"
-
-# =====================================================================
-#  Converted from Type7_CEPAS1.pts
-# =====================================================================
 result = 1
-errCnt = 0
-Prompting = ["OFF", "ON"]
-authn = 1
-authnMsg = ""
-ProjectName = "Type7_CEPAS1"
-prompt2 = EMPTY
+prompt2 = ""
+TIMEOUTS = {
+    "PT START": 2000,
+    "E P4T 01": 16000,
+    "PPSE": 1000,
+    "Select": 1000,
+    "GPO": 1000,
+    "Read Record": 1000,
+    "ccc": 1000,
+}
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: Type7_CEPAS1")
-try:
+result = 1
+send("Raw 2C 01 00")
+pause(300)
+
+if result:
+    prompt2 = "%sPlace MC21 card --> Click OK" % prompt2
+    DL.ShowMessageBox("Advanced PassThrough", prompt2, 0)
     result = 1
-    send("", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38", "H")
-    pause(300)
-    if vb_ne(result, 0):
-        prompt2 = cat(prompt2, "Place MC21 card --> Click OK")
-        result = msgbox(prompt2, 0, "Advanced PassThrough")
-    if vb_ne(result, 0):
-        log("\r\n")
-        reset()
-        log("--- PT START")
-        send(" PT START", tmo=2000)
-        result = wait("Passthrough Good response", 1, 2000)
-    if vb_ne(result, 0):
-        log("\r\n")
-        reset()
-        log("--- E P4T 01")
-        send(" E P4T 01", tmo=130)
-        result = wait("Passthrough Good response", 1, 130)
-        if vb_eq(result, 0):
-            log("=> FAIL! check RX or RX respond time...")
-    if vb_ne(result, 0):
-        log("\r\n")
-        reset()
-        log("--- PPSE ")
-        send(" PPSE ", tmo=25)
-        result = wait("Passthrough Good response", 1, 25)
-        if vb_eq(result, 0):
-            log("=> FAIL! check RX or RX respond time...")
-    if vb_ne(result, 0):
-        log("\r\n")
-        reset()
-        log("--- Select ")
-        send(" Select ", tmo=25)
-        result = wait("Passthrough Good response", 1, 25)
-        if vb_eq(result, 0):
-            log("=> FAIL! check RX or RX respond time...")
-    if vb_ne(result, 0):
-        log("\r\n")
-        reset()
-        log("--- GPO ")
-        send(" GPO ", tmo=25)
-        result = wait("Passthrough Good response", 1, 25)
-        if vb_eq(result, 0):
-            log("=> FAIL! check RX or RX respond time...")
-    if vb_ne(result, 0):
-        log("\r\n")
-        reset()
-        log("--- Read Record ")
-        send(" Read Record ", tmo=25)
-        result = wait("Passthrough Good response", 1, 25)
-        if vb_eq(result, 0):
-            log("=> FAIL! check RX or RX respond time...")
-    if vb_ne(result, 0):
-        log("\r\n")
-        reset()
-        log("--- ccc")
-        send(" ccc", tmo=35)
-        result = wait("Passthrough Good response", 1, 35)
-        if vb_eq(result, 0):
-            log("=> FAIL! check RX or RX respond time...")
-    log("\r\n")
-    reset()
-    log("--- PT STOP")
-    send(" PT STOP")
-    pause(500)
-    log("\r\n")
-except SystemExit:
-    pass
-if not truthy(result):
+
+if result:
+    log("--- PT START")
+    send("PT START")
+    result = wait("Passthrough Good response", 2000)
+
+if result:
+    log("--- E P4T 01")
+    send("E P4T 01")
+    result = wait("Passthrough Good response", 130)
+
+    if not result:
+        log("=> FAIL! check RX or RX respond time...")
+
+if result:
+    log("--- PPSE ")
+    send("PPSE")
+    result = wait("Passthrough Good response", 25)
+
+    if not result:
+        log("=> FAIL! check RX or RX respond time...")
+
+if result:
+    log("--- Select ")
+    send("Select")
+    result = wait("Passthrough Good response", 25)
+
+    if not result:
+        log("=> FAIL! check RX or RX respond time...")
+
+if result:
+    log("--- GPO ")
+    send("GPO")
+    result = wait("Passthrough Good response", 25)
+
+    if not result:
+        log("=> FAIL! check RX or RX respond time...")
+
+if result:
+    log("--- Read Record ")
+    send("Read Record")
+    result = wait("Passthrough Good response", 25)
+
+    if not result:
+        log("=> FAIL! check RX or RX respond time...")
+
+if result:
+    log("--- ccc")
+    send("ccc")
+    result = wait("Passthrough Good response", 35)
+
+    if not result:
+        log("=> FAIL! check RX or RX respond time...")
+log("--- PT STOP")
+send("PT STOP")
+pause(500)
+
+if not result:
     fail("Final result = FAILED")
 summary()

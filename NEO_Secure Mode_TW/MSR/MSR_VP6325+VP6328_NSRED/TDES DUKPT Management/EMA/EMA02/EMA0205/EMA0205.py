@@ -4,6 +4,7 @@ import sys
 import time
 RetOfStep = True
 Result= True
+CardsChecked = []
 
 Key='0123456789abcdeffedcba9876543210'
 MacKey='0123456789abcdeffedcba9876543210'
@@ -14,22 +15,38 @@ if (Result):
 	RetOfStep = DL.SendCommand('Enable Encryption (00)')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 00")
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "Enable Encryption (00): FAIL (expected C7 00 00 00)")
 		
 # Check data encryption TYPE is AES-112	
 if (Result):
 	RetOfStep = DL.SendCommand('Get DUKPT DEK Attribution based on KeySlot (C7-A3)')
 	if (RetOfStep):
 		Result = DL.Check_RXResponse("C7 00 00 06 00 01 00 00 00 00")
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "Get DUKPT DEK Attribution based on KeySlot (C7-A3): FAIL (expected C7 00 00 06 00 01 00 00 00 00), the reader has a different DUKPT key setting, set it first")
 
 # Set/ Get MSR Secure Parameters		
 if (Result):
 	RetOfStep = DL.SendCommand('Set MSR Secure Parameters (05)')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 00")	
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "Set MSR Secure Parameters (05): FAIL (expected C7 00 00 00)")
 if (Result):
 	RetOfStep = DL.SendCommand('Get MSR Secure Parameters')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 05 DF EF 04 01 05")
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "Get MSR Secure Parameters: FAIL (expected C7 00 00 05 DF EF 04 01 05)")
 		
 # cmd 02-40, swipe card
 if (Result):
@@ -44,16 +61,28 @@ if (Result):
 					RetOfStep = DL.SendCommand('Burst mode Off')
 					if (RetOfStep):
 						Result = DL.Check_RXResponse("04 00 00 00")	
+			if not (RetOfStep and Result):
+				Result = False
+				DL.fails=DL.fails+1
+				DL.SetWindowText("red", "Poll on Demand / Burst mode Off: FAIL")
 		if j == 2:
 			# Auto Poll
 			RetOfStep = DL.SendCommand('Auto Poll')
 			if (RetOfStep):
 				Result = DL.Check_RXResponse("01 00 00 00")		
+			if not (RetOfStep and Result):
+				Result = False
+				DL.fails=DL.fails+1
+				DL.SetWindowText("red", "Auto Poll: FAIL (expected 01 00 00 00)")
 		if j == 3:
 			# Burst mode ON		
 			RetOfStep = DL.SendCommand('Burst mode ON')
 			if (RetOfStep):
 				Result = DL.Check_RXResponse("04 00 00 00")
+			if not (RetOfStep and Result):
+				Result = False
+				DL.fails=DL.fails+1
+				DL.SetWindowText("red", "Burst mode ON: FAIL (expected 04 00 00 00)")
 					
 		if (Result):
 			for i in range (1, 11):
@@ -210,6 +239,7 @@ if (Result):
 							EncryptType = DL.Get_EncryptionKeyType_CardData()
 							EncryptMode = DL.Get_EncryptionMode_CardData()
 							if objectMSR!=None:
+								CardsChecked.append(str(i))
 								DL.SetWindowText("blue", "Track 1:")
 								Track1_CardData = DL.Get_TrackN_CardData(1)
 								DL.SetWindowText("blue", "Track 2:")
@@ -410,6 +440,12 @@ if (Result):
 									if Result != True:
 										DL.fails=DL.fails+1
 										DL.SetWindowText("red", "TR3maskdata: FAIL")
+
+# Every card must be read and checked, or the test must not end as PASS
+CardsExpected = 10
+if len(CardsChecked) < CardsExpected:
+	DL.fails=DL.fails+1
+	DL.SetWindowText("red", "Only " + str(len(CardsChecked)) + " of " + str(CardsExpected) + " card test(s) checked: FAIL (cards checked: " + " ".join(CardsChecked) + ")")
 
 if(0 < (DL.fails + DL.warnings)):
 	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))

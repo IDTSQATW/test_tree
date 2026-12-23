@@ -1,411 +1,158 @@
-import sys
+# ASW003
+import re
 import time
+from System.Diagnostics import Stopwatch
+
 RetOfStep = True
-Result= True
+Result = True
 
-Key='0123456789abcdeffedcba9876543210'
-MacKey='0123456789abcdeffedcba9876543210'
-PAN=''
-strKey = '0123456789ABCDEFFEDCBA9876543210'
-
-MIN_TIMEOUT = 1000
-# Docklight send sequences:  name -> (TID in ASW003.txt, command body, original frame)
-SEQ = {
-    "PT Stop": ("PT Stop", "2C 01 00", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38"),
-    "Auto Poll": ("Auto Poll", "01 01 00", "56 69 56 4F 74 65 63 68 32 00 01 01 00 01 00 F6 24"),
-    "Set Configuration Global On": ("Set Configuration Global On", "04 00 DF 7C 01 01", "56 69 56 4F 74 65 63 68 32 00 04 00 00 04 DF 7C 01 01 7D C2"),
-    "Set Configuration Global On (NEO2)": ("Set Configuration Global On (NEO2)", "04 00 DF EE 7C 01 01", "56 69 56 4F 74 65 63 68 32 00 04 00 00 05 DF EE 7C 01 01 00 00"),
-    "Poll For Token": ("Poll For Token", "2C 02 00 C8", "56 69 56 4F 74 65 63 68 32 00 2C 02 00 02 00 C8 06 6B"),
-    "Buzzer": ("Buzzer", "0B 02 00", "56 69 56 4F 74 65 63 68 32 00 0B 02 00 01 00 F9 84"),
-    "Set Configuration Global Off": ("Set Configuration Global Off", "04 00 DF 7C 01 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 04 DF 7C 01 00 5C D2"),
-    "Set Configuration Global Off (NEO2)": ("Set Configuration Global Off (NEO2)", "04 00 DF EE 7C 01 00", "56 69 56 4F 74 65 63 68 32 00 04 00 00 05 DF EE 7C 01 00 00 00"),
-    "A0 00 00 09 99 10 10 Auto Off": ("A0 00 00 09 99 10 10 Auto Off", "04 02 FF E4 01 01 9F 06 07 A0 00 00 09 99 10 10 FF E2 01 03 FF E1 01 01 FF E5 01 10 DF 7C 01 00", "56 69 56 4F 74 65 63 68 32 00 04 02 00 1E FF E4 01 01 9F 06 07 A0 00 00 09 99 10 10 FF E2 01 03 FF E1 01 01 FF E5 01 10 DF 7C 01 00 25 AA"),
-    "A0 00 00 09 99 10 10 Auto Off (NEO2)": ("A0 00 00 09 99 10 10 Auto Off (NEO2)", "04 02 DF EE 2D 01 00 9F 06 07 A0 00 00 09 99 10 10 DF EE 4C 01 03 DF EE 4B 01 01 DF EE 2E 01 10 DF EE 7C 01 00", "56 69 56 4F 74 65 63 68 32 00 04 02 00 23 DF EE 2D 01 00 9F 06 07 A0 00 00 09 99 10 10 DF EE 4C 01 03 DF EE 4B 01 01 DF EE 2E 01 10 DF EE 7C 01 00 00 00"),
+# Commands (same as in ASW003.txt)
+COMMANDS = {
+    "PT Stop": "2C 01 00",
+    "Auto Poll": "01 01 00",
+    "Set Configuration Global On": "04 00 DF 7C 01 01",
+    "Set Configuration Global On (NEO2)": "04 00 DF EE 7C 01 01",
+    "Poll For Token": "2C 02 00 C8",
+    "Buzzer": "0B 02 00",
+    "Set Configuration Global Off": "04 00 DF 7C 01 00",
+    "Set Configuration Global Off (NEO2)": "04 00 DF EE 7C 01 00",
+    "A0 00 00 09 99 10 10 Auto Off": "04 02 FF E4 01 01 9F 06 07 A0 00 00 09 99 10 10 FF E2 01 03 FF E1 01 01 FF E5 01 10 DF 7C 01 00",
+    "A0 00 00 09 99 10 10 Auto Off (NEO2)": "04 02 DF EE 2D 01 00 9F 06 07 A0 00 00 09 99 10 10 DF EE 4C 01 03 DF EE 4B 01 01 DF EE 2E 01 10 DF EE 7C 01 00",
 }
-# Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
+
+# Expected replies
 RX = {
-    "A0 00 00 09 99 10 10 Response": "56 69 56 4F 74 65 63 68 32 00 02 50 00 0B 06 82 84 07 A0 00 00 09 99 10 10 5C 0A",
     "Configuration Change Response": "56 69 56 4F 74 65 63 68 32 00 04 00 00 00 AE 16",
     "Poll Response": "56 69 56 4F 74 65 63 68 32 00 01 00 00 00 12 53",
     "Buzzer Response": "56 69 56 4F 74 65 63 68 32 00 0B 00 00 00 7A F8",
     "Generic PT Response": "56 69 56 4F 74 65 63 68 32 00 2C 00",
-    "Ultralight Response": "56 69 56 4F 74 65 63 68 32 00 02 50 00 09 05 00 04 F2 A8 D9 5B 02 80 10 2D",
-    "Ultralight C Response": "56 69 56 4F 74 65 63 68 32 00 02 50 00 09 05 00 04 68 0E E1 ED 25 80 C5 6E",
-    "ViVOcard 2 Profile 01 Rev 5 Response": "56 69 56 4F 74 65 63 68 32 00 02 50 00 06 05 00 2A F0 BE 4D 2D 34",
-    "Desfire Go Tag Index 17": "56 69 56 4F 74 65 63 68 32 00 02 50 00 09 05 80 04 83 40 61 BF 25 80 43 23",
-    "Desfire Raw index 17": "56 69 56 4F 74 65 63 68 32 00 02 50 00 09 05 80 04 38 54 69 BF 25 80 73 B2",
-    "A0 00 00 09 99 10 10 Auto Response": "06 50 82 84 07 A0 00 00 09 99 10 10 81 46",
     "Ultralight Auto Respone": "05 50 00",
     "Ultralight C Auto Response": "05 50 00",
     "ViVO Card 2 Profile 01 Rev5 Response": "05 50 00",
-    "Raw index 17 Response": "05 50 80 04 38 54 69 BF 25 80 BD 23",
-    "Go Tag Index 17 Response": "05 50 80 04 83 40 61 BF 25 80 8D B2",
 }
-RX_ORDER = ["A0 00 00 09 99 10 10 Response", "Configuration Change Response", "Poll Response", "Buzzer Response", "Generic PT Response", "Ultralight Response", "Ultralight C Response", "ViVOcard 2 Profile 01 Rev 5 Response", "Desfire Go Tag Index 17", "Desfire Raw index 17", "A0 00 00 09 99 10 10 Auto Response", "Ultralight Auto Respone", "Ultralight C Auto Response", "ViVO Card 2 Profile 01 Rev5 Response", "Raw index 17 Response", "Go Tag Index 17 Response"]
 
-# =====================================================================
-#  Docklight -> NGAT helper functions (auto generated, do not edit)
-# =====================================================================
-class _EmptyT(object):
-    def __str__(self): return ""
-    def __repr__(self): return "Empty"
-    def __nonzero__(self): return False
-    def __bool__(self): return False
-    def __int__(self): return 0
-    def __float__(self): return 0.0
-EMPTY = _EmptyT()
+replies = []         # replies of the last command
+quiet_until = 0
+received = ""        # everything received since clear_replies()
+no_reply_since = None
+watch = Stopwatch.StartNew()
 
-def vb_isempty(x): return x is EMPTY
 
-def vb_num(x):
-    if x is EMPTY or x is None or x == "": return 0
-    if x is True: return -1
-    if x is False: return 0
-    if isinstance(x, (int, long, float)): return x
-    s = str(x).strip()
-    try:
-        if s.lower().startswith("&h"): return int(s[2:], 16)
-        if "." in s: return float(s)
-        return int(s)
-    except Exception:
-        return x
-
-def _isnum(x):
-    if isinstance(x, bool): return True
-    if isinstance(x, (int, long, float)): return True
-    return False
-
-def _cmpv(a, b):
-    if a is EMPTY: a = 0 if _isnum(b) else ""
-    if b is EMPTY: b = 0 if _isnum(a) else ""
-    if _isnum(a) and not _isnum(b):
-        try: b = float(str(b))
-        except Exception: a = str(a)
-    elif _isnum(b) and not _isnum(a):
-        try: a = float(str(a))
-        except Exception: b = str(b)
-    if a is True: a = -1
-    if b is True: b = -1
-    if a is False: a = 0
-    if b is False: b = 0
-    return a, b
-
-def vb_eq(a, b): a, b = _cmpv(a, b); return a == b
-def vb_ne(a, b): a, b = _cmpv(a, b); return a != b
-def vb_lt(a, b): a, b = _cmpv(a, b); return a < b
-def vb_gt(a, b): a, b = _cmpv(a, b); return a > b
-def vb_le(a, b): a, b = _cmpv(a, b); return a <= b
-def vb_ge(a, b): a, b = _cmpv(a, b); return a >= b
-
-def truthy(x):
-    if x is EMPTY or x is None: return False
-    if isinstance(x, basestring):
-        n = vb_num(x)
-        if isinstance(n, basestring): return len(n) > 0
-        return n != 0
-    return bool(x)
-
-def vb_and(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) and truthy(b)
-    try: return int(vb_num(a)) & int(vb_num(b))
-    except Exception: return truthy(a) and truthy(b)
-
-def vb_or(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) or truthy(b)
-    try: return int(vb_num(a)) | int(vb_num(b))
-    except Exception: return truthy(a) or truthy(b)
-
-def vb_add(a, b):
-    if isinstance(a, basestring) and isinstance(b, basestring): return a + b
-    return vb_num(a) + vb_num(b)
-
-def vb_sub(a, b): return vb_num(a) - vb_num(b)
-
-def vb_str(x):
-    if x is True: return "True"
-    if x is False: return "False"
-    if isinstance(x, float) and x == int(x): return str(int(x))
-    return str(x)
-
-def cat(*a): return "".join(vb_str(x) for x in a)
-def vb_int(x): return int(vb_num(x))
-def vb_fix(x): return int(vb_num(x))
-def vb_float(x): return float(vb_num(x))
-def vb_asc(x): return ord(str(x)[0])
-def vb_len(x): return len(vb_str(x))
-def vb_left(s, n): return vb_str(s)[:int(vb_num(n))]
-def vb_right(s, n):
-    n = int(vb_num(n)); s = vb_str(s)
-    return s[-n:] if n > 0 else ""
-def vb_mid(s, st, n=None):
-    s = vb_str(s); st = int(vb_num(st)) - 1
-    return s[st:] if n is None else s[st:st + int(vb_num(n))]
-def vb_hex(x): return "%X" % int(vb_num(x))
-def vb_trim(x): return vb_str(x).strip()
-def vb_ltrim(x): return vb_str(x).lstrip()
-def vb_rtrim(x): return vb_str(x).rstrip()
-def vb_ucase(x): return vb_str(x).upper()
-def vb_lcase(x): return vb_str(x).lower()
-def vb_instr(a, b, c=None):
-    if c is None: return vb_str(a).find(vb_str(b)) + 1
-    return vb_str(b).find(vb_str(c), int(vb_num(a)) - 1) + 1
-def vb_replace(s, a, b): return vb_str(s).replace(vb_str(a), vb_str(b))
-def vb_split(s, d=" "): return vb_str(s).split(vb_str(d))
-def vb_join(a, d=" "): return vb_str(d).join(vb_str(x) for x in a)
-def vb_isnumeric(x): return not isinstance(vb_num(x), basestring)
-def vb_rnd(*a):
-    import random
-    return random.random()
-def vb_noop(*a): return None
-def vb_timer():
-    t = time.localtime()
-    return t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec + (time.time() % 1)
-def vb_array(*a): return list(a)
-def vb_ubound(a): return len(a) - 1
-def vb_lbound(a): return 0
-def vb_space(n): return " " * int(vb_num(n))
-def vb_now(): return time.strftime("%Y/%m/%d %H:%M:%S")
-def vb_sqr(x): return vb_num(x) ** 0.5
-def vb_strreverse(x): return vb_str(x)[::-1]
-def vb_dim(*n):
-    if not n: return []
-    if len(n) == 1: return [EMPTY] * (int(vb_num(n[0])) + 1)
-    return [vb_dim(*n[1:]) for i in range(int(vb_num(n[0])) + 1)]
-def vb_quit(*a): raise SystemExit()
-def vb_unsupported(txt):
-    warn("Docklight statement not converted: " + txt)
-    return 0
-
-# ---------------- log / dialogs ----------------
-def log(*a):
-    txt = "".join(vb_str(x) for x in a)
-    for ln in txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        if ln.strip():
-            DL.SetWindowText("Black", ln)
-
-def fail(msg):
-    DL.fails = DL.fails + 1
-    DL.SetWindowText("Red", "***** FAIL ***** " + vb_str(msg))
-
-def warn(msg):
-    DL.warnings = DL.warnings + 1
-    DL.SetWindowText("Orange", "Warning: " + vb_str(msg))
-
-def pause(ms=0):
-    time.sleep(vb_num(ms) / 1000.0)
-
-def msgbox(text, flags=0, title=""):
-    flags = int(vb_num(flags)) & 7
-    text = vb_str(text)
-    r = DL.ShowMessageBox(vb_str(title), text, 0)
-    ok = (r == 1)
-    if flags == 0: return 1
-    if flags == 1: return 1 if ok else 2
-    if flags in (3, 4): return 6 if ok else 7
-    if flags == 5: return 4 if ok else 2
-    return 1 if ok else 2
-
-def inputbox(prompt, title="", default=""):
-    try:
-        import clr
-        clr.AddReference("Microsoft.VisualBasic")
-        from Microsoft.VisualBasic import Interaction
-        return Interaction.InputBox(vb_str(prompt), vb_str(title), vb_str(default), -1, -1)
-    except Exception as e:
-        warn("InputBox not available (" + str(e) + "), default value used: " + vb_str(default))
-        return default
-
-def StepPrompt(txt):
-    log(txt)
-    msgbox(txt, 0, "Test Step")
-
-def MyDebug(txt):
-    log(txt, " = ", result)
-
-def ReverseResult(x):
-    global result
-    if vb_eq(x, 1): result = 0
-    elif vb_eq(x, 0): result = 1
-
-_step = [0]
-def PrintMyResult(x):
-    _step[0] = _step[0] + 1
-    if (not truthy(x)) or vb_ne(errCnt, 0):
-        fail("Result = FAILED (check point %d)" % _step[0])
+def send(name, timeout_ms):
+    # SendIOCommand is used because SendCommand can fail after a command without reply
+    global received, no_reply_since, quiet_until
+    start = now_ms()
+    DL.SendIOCommand("IDG", COMMANDS[name], timeout_ms, 1)
+    del replies[:]
+    if now_ms() - start < timeout_ms:       # else: no reply, the slots still hold the previous one
+        read_replies()
+    received += " " + " ".join(replies)
+    if replies:
+        no_reply_since = None
+        quiet_until = 0
     else:
-        log("Result = PASSED (check point %d)" % _step[0])
+        DL.SetWindowText("Orange", "[" + name + "] no response")
+        no_reply_since = start
+        quiet_until = now_ms() + 3000
+
+
+def wait(name, limit_ms):
+    # 1 = expected reply received since clear_replies(), 0 = not.
+    # Keeps listening for limit_ms; after a send without reply the time already waited counts.
+    global received
+    end = (now_ms() if no_reply_since is None else no_reply_since) + limit_ms
+    while not matches(received, RX[name]):
+        if now_ms() >= end:
+            DL.SetWindowText("Orange", "[" + name + "] not received (" + str(limit_ms) + " ms)")
+            return 0
+        reply = poll(100)
+        if reply:
+            received += " " + reply
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    DL.SetWindowText("Green", "[" + name + "] received")
+    return 1
+
+
+def read_replies():
+    # Copy the replies of the last command from NGAT
+    for i in range(10):
+        try:
+            reply = str(DL.Get_RXResponse(i) or "")
+        except Exception:
+            break
+        if not reply.strip():
+            break
+        replies.append(" ".join(reply.upper().split()))
+
+
+def poll(ms):
+    # Read a frame that arrived without a new command (after a message box, a card ...)
+    try:
+        reply = DL.GetResponse(ms)
+    except Exception:
+        reply = ""
+    reply = spaced(reply) if reply else ""
+    if reply:
+        DL.SetWindowText("Black", "RX (no command sent): " + reply)
+    return reply
+
+
+def clear_replies():
+    # Frames that already arrived do not count any more
+    global received
+    for i in range(20):
+        if not poll(50):
+            break
+    received = ""
+
+
+def message(text, title=""):
+    global no_reply_since
+    left = quiet_until - now_ms()
+    if left > 0:
+        time.sleep(left / 1000.0)       # NGAT can lose a frame right after "Get Response Failed"
+    DL.ShowMessageBox(title, text, 0)
+    no_reply_since = None               # the operator did something: listen the full time again
+    return 1
+
+
+def log(text):
+    DL.SetWindowText("Black", text)
+
+
+def fail(text):
+    DL.fails = DL.fails + 1
+    DL.SetWindowText("Red", "***** FAIL ***** " + text)
+
+
+def PrintMyResult(result):
+    if result:
+        log("Result = PASSED")
+    else:
+        fail("Result = FAILED")
+
+
+def pause(ms):
+    time.sleep(ms / 1000.0)
+
 
 def summary():
-    if (0 < (DL.fails + DL.warnings)):
+    if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
-# ---------------- Docklight send / receive emulation ----------------
-_last = {"tid": None, "name": "", "rsp": [], "tx": [], "rxname": "", "rx": [], "ms": None}
 
-try:
-    import clr
-    from System.Diagnostics import Stopwatch as _SW
-    _sw = _SW.StartNew()
-    def _now_ms(): return _sw.Elapsed.TotalMilliseconds
-except Exception:
-    def _now_ms(): return time.time() * 1000.0
+def spaced(reply):
+    # GetResponse gives "5669..." : change it to "56 69 ..."
+    return " ".join(re.findall("..", "".join(str(reply).upper().split())))
 
-def _norm(name):
-    return " ".join(vb_str(name).split()).lower()
 
-def _find_seq(name):
-    name = vb_str(name)
-    if name in SEQ: return name
-    n = _norm(name)
-    for k in SEQ:
-        if _norm(k) == n: return k
-    return None
+def now_ms():
+    return watch.Elapsed.TotalMilliseconds
 
-def _find_rx(name):
-    name = vb_str(name)
-    if name in RX: return name
-    n = _norm(name)
-    for k in RX:
-        if _norm(k) == n: return k
-    return None
-
-def _param_bytes(param, fmt):
-    fmt = vb_str(fmt).upper() if fmt is not None else "A"
-    p = vb_str(param)
-    if fmt == "D":
-        return ["%02X" % (int(x) & 0xFF) for x in p.split()]
-    if fmt == "H":
-        return [x.upper().zfill(2) for x in p.split()]
-    return ["%02X" % ord(c) for c in p]
-
-def _resp_list():
-    out = []
-    for i in range(10):
-        try:
-            r = DL.Get_RXResponse(i)
-        except Exception:
-            break
-        if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
-    return out
-
-def _bytes(r):
-    h = "".join(vb_str(r).split())
-    return [h[i:i + 2] for i in range(0, len(h), 2)]
-
-def _match(resp, pat):
-    import re
-    rx = ""
-    for tk in pat.split():
-        if tk == "??": rx += "[0-9A-F]{2} ?"
-        elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
-        else: rx += re.escape(tk) + " ?"
-    return re.search(rx, resp + " ") is not None
-
-def send(name, param=None, fmt=None, tmo=None):
-    """DL.SendSequence replacement: runs the TID of the .txt file"""
-    key = None
-    if (name is None or vb_str(name).strip() == "") and param is not None:
-        key = "RAW " + " ".join(vb_str(param).upper().split())
-        if key not in SEQ: key = None
-    else:
-        key = _find_seq(name)
-    if key is None:
-        warn("Send sequence not found: [" + vb_str(name) + "]")
-        _last.update(tid=None, name=vb_str(name), rsp=[])
-        return False
-    tid, tmpl, frame = SEQ[key]
-    body = tmpl
-    if "??" in tmpl and key[:4] != "RAW ":
-        pb = _param_bytes(param, fmt) if param is not None else []
-        out = []
-        for b in tmpl.split():
-            if b == "??":
-                out.append(pb.pop(0) if pb else "00")
-            else:
-                out.append(b)
-        body = " ".join(out)
-    hdr = "56 69 56 4F 74 65 63 68 32 00".split()
-    bb = body.split()
-    ln = len(bb) - 2
-    _last["tx"] = hdr + bb[:2] + ["%02X" % (ln >> 8), "%02X" % (ln & 0xFF)] + bb[2:] + ["00", "00"]
-    _last["txname"] = key
-    if "DL_OnSend" in globals():
-        try: DL_OnSend()
-        except Exception as e: warn("DL_OnSend: " + str(e))
-    t0 = _now_ms()
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
-        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
-    else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
-    ms = _now_ms() - t0
-    rsp = _resp_list()
-    if not ok:
-        # no response: do not use the reply of the previous command (still in the RX slots)
-        DL.SetWindowText("Orange", "[" + key + "] no response")
-        rsp = []
-    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
-    if "DL_OnReceive" in globals():
-        for r in rsp:
-            nm = ""
-            for k in RX_ORDER:
-                if _match(r, RX[k]):
-                    nm = k
-                    break
-            if nm:
-                _last["rxname"] = nm
-                _last["rx"] = _bytes(r)
-                try: DL_OnReceive()
-                except Exception as e: warn("DL_OnReceive: " + str(e))
-    return ok
-
-def wait(name, count=1, tmo=None):
-    """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
-    key = _find_rx(name)
-    if key is None:
-        warn("Receive sequence not found: [" + vb_str(name) + "]")
-        return 0
-    pat = RX[key]
-    if _last["tid"] is None:
-        DL.SetWindowText("Orange", "No command sent before waiting for [" + key + "]")
-        return 0
-    rsp = _last["rsp"]
-    hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
-    idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
-    if ok and len(hit) >= int(vb_num(count)):
-        # response time is NOT enforced (only the data is checked)
-        DL.SetWindowText("Green", "[" + key + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + key + "] not received")
-    return 0
-
-def reset(*a):
-    return None
-
-def rx_peek(pos, fmt=None):
-    b = _last.get("rx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-
-def rx_name(): return _last.get("rxname", "")
-def rx_data(fmt=None): return " ".join(_last.get("rx", []))
-def tx_peek(pos, fmt=None):
-    b = _last.get("tx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-def tx_name(): return _last.get("txname", "")
-def tx_data(fmt=None): return " ".join(_last.get("tx", []))
-def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
     if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
@@ -414,18 +161,18 @@ def ask_reader_type():
         return "GR"
     return "NEO1"
 
+
+def matches(reply, pattern):
+    return pattern in reply
+
+
 # =====================================================================
 #  Converted from ASW003.pts
 # =====================================================================
 result = 1
-errCnt = 0
-Prompting = ["OFF", "ON"]
-authn = 1
-authnMsg = ""
-ProjectName = "ASW003"
-prompt1 = EMPTY
-prompt2 = EMPTY
-prompt3 = EMPTY
+prompt1 = ""
+prompt2 = ""
+prompt3 = ""
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: ASW003")
@@ -433,115 +180,106 @@ readerType = ask_reader_type()
 log("readerType = " + readerType)
 try:
     log("--- PT Stop >>> will get OC as status code")
-    send("PT Stop")
+    send("PT Stop", 10000)
     pause(1500)
-    if vb_ne(result, 0):
-        reset()
-        log("\r\n")
+    if result:
+        clear_replies()
         log("--- Auto Poll")
-        send(" Auto Poll", tmo=10000)
-        result = wait("Poll Response", 1, 10000)
-    if vb_ne(result, 0):
-        reset()
-        log("\r\n")
+        send("Auto Poll", 10000)
+        result = wait("Poll Response", 10000)
+    if result:
+        clear_replies()
         log("--- Set Configuration Global On")
-        if truthy(vb_or(vb_eq(readerType, "GR"), vb_eq(readerType, "NEO1"))):
-            send(" Set Configuration Global On", tmo=10000)
-        if vb_eq(readerType, "NEO2"):
-            send(" Set Configuration Global On (NEO2)", tmo=10000)
-        result = wait("Configuration Change Response", 1, 10000)
-        log("\r\n")
-    if vb_ne(result, 0):
-        prompt1 = cat(prompt1, "Place ***Mifare Ultralight*** For Auto Switch card on reader After pressing ok. Remove card after beep")
-        result = msgbox(prompt1, 0, "Advanced PassThrough")
-    if vb_ne(result, 0):
-        result = wait("Ultralight Auto Respone", 1, 10000)
-    if vb_ne(result, 0):
+        if readerType == "GR" or readerType == "NEO1":
+            send("Set Configuration Global On", 10000)
+        if readerType == "NEO2":
+            send("Set Configuration Global On (NEO2)", 10000)
+        result = wait("Configuration Change Response", 10000)
+    if result:
+        prompt1 = prompt1 + "Place ***Mifare Ultralight*** For Auto Switch card on reader After pressing ok. Remove card after beep"
+        message(prompt1, "Advanced PassThrough")
+        result = 1
+    if result:
+        result = wait("Ultralight Auto Respone", 10000)
+    if result:
         pause(200)
-        reset()
-        log("\r\n")
+        clear_replies()
         log("Ultralight ---> Poll For Token >>> Buzzer >>> PT Stop")
-        send(" Poll For Token", tmo=10000)
-        result = wait("Generic PT Response", 1, 10000)
-    if vb_ne(result, 0):
+        send("Poll For Token", 10000)
+        result = wait("Generic PT Response", 10000)
+    if result:
         pause(250)
-        reset()
-        send(" Buzzer", tmo=10000)
-        result = wait("Buzzer Response", 1, 10000)
-    if vb_ne(result, 0):
+        clear_replies()
+        send("Buzzer", 10000)
+        result = wait("Buzzer Response", 10000)
+    if result:
         pause(2000)
-        reset()
-        send(" PT Stop", tmo=10000)
-        result = wait("Generic PT Response", 1, 10000)
-        log("\r\n")
-    if vb_ne(result, 0):
-        prompt2 = cat(prompt2, "Place ***Mifare Ultralight C*** For Auto Switch card on reader After pressing ok. Remove card after beep")
-        result = msgbox(prompt2, 0, "Advanced PassThrough")
-    if vb_ne(result, 0):
-        result = wait("Ultralight C Auto Response", 1, 10000)
-    if vb_ne(result, 0):
+        clear_replies()
+        send("PT Stop", 10000)
+        result = wait("Generic PT Response", 10000)
+    if result:
+        prompt2 = prompt2 + "Place ***Mifare Ultralight C*** For Auto Switch card on reader After pressing ok. Remove card after beep"
+        message(prompt2, "Advanced PassThrough")
+        result = 1
+    if result:
+        result = wait("Ultralight C Auto Response", 10000)
+    if result:
         pause(200)
-        reset()
-        log("\r\n")
+        clear_replies()
         log("Ultralight C ---> Poll For Token >>> Buzzer >>> PT Stop")
-        send(" Poll For Token", tmo=10000)
-        result = wait("Generic PT Response", 1, 10000)
-    if vb_ne(result, 0):
+        send("Poll For Token", 10000)
+        result = wait("Generic PT Response", 10000)
+    if result:
         pause(250)
-        reset()
-        send(" Buzzer", tmo=10000)
-        result = wait("Buzzer Response", 1, 10000)
-    if vb_ne(result, 0):
+        clear_replies()
+        send("Buzzer", 10000)
+        result = wait("Buzzer Response", 10000)
+    if result:
         pause(2000)
-        send(" PT Stop", tmo=10000)
-        result = wait("Generic PT Response", 1, 10000)
-        log("\r\n")
-    if vb_ne(result, 0):
-        prompt3 = cat(prompt3, "Place ***ViVOtech card*** on reader After pressing ok. Remove card after beep")
-        result = msgbox(prompt3, 0, "Advanced PassThrough")
-    if vb_ne(result, 0):
-        result = wait("ViVO Card 2 Profile 01 Rev5 Response", 1, 10000)
-    if vb_ne(result, 0):
+        send("PT Stop", 10000)
+        result = wait("Generic PT Response", 10000)
+    if result:
+        prompt3 = prompt3 + "Place ***ViVOtech card*** on reader After pressing ok. Remove card after beep"
+        message(prompt3, "Advanced PassThrough")
+        result = 1
+    if result:
+        result = wait("ViVO Card 2 Profile 01 Rev5 Response", 10000)
+    if result:
         pause(200)
-        reset()
-        log("\r\n")
+        clear_replies()
         log("ViVOtech card ---> Poll For Token >>> Buzzer >>> PT Stop")
-        send(" Poll For Token", tmo=10000)
-        result = wait("Generic PT Response", 1, 10000)
-    if vb_ne(result, 0):
+        send("Poll For Token", 10000)
+        result = wait("Generic PT Response", 10000)
+    if result:
         pause(250)
-        reset()
-        send(" Buzzer", tmo=10000)
-        result = wait("Buzzer Response", 1, 10000)
+        clear_replies()
+        send("Buzzer", 10000)
+        result = wait("Buzzer Response", 10000)
     pause(2000)
-    if vb_ne(result, 0):
+    if result:
         pause(2000)
-        reset()
-        send(" PT Stop", tmo=10000)
-        result = wait("Generic PT Response", 1, 10000)
-    if vb_ne(result, 0):
-        reset()
-        log("\r\n")
+        clear_replies()
+        send("PT Stop", 10000)
+        result = wait("Generic PT Response", 10000)
+    if result:
+        clear_replies()
         log("--- Set Configuration Global Off")
-        if truthy(vb_or(vb_eq(readerType, "GR"), vb_eq(readerType, "NEO1"))):
-            send(" Set Configuration Global Off", tmo=10000)
-        if vb_eq(readerType, "NEO2"):
-            send(" Set Configuration Global Off (NEO2)", tmo=10000)
-        result = wait("Configuration Change Response", 1, 10000)
-    if vb_ne(result, 0):
-        reset()
-        log("\r\n")
+        if readerType == "GR" or readerType == "NEO1":
+            send("Set Configuration Global Off", 10000)
+        if readerType == "NEO2":
+            send("Set Configuration Global Off (NEO2)", 10000)
+        result = wait("Configuration Change Response", 10000)
+    if result:
+        clear_replies()
         log("--- A0 00 00 09 99 10 10 Auto Off")
-        if truthy(vb_or(vb_eq(readerType, "GR"), vb_eq(readerType, "NEO1"))):
-            send(" A0 00 00 09 99 10 10 Auto Off", tmo=10000)
-        if vb_eq(readerType, "NEO2"):
-            send(" A0 00 00 09 99 10 10 Auto Off (NEO2)", tmo=10000)
-        result = wait("Configuration Change Response", 1, 10000)
-    log("\r\n")
+        if readerType == "GR" or readerType == "NEO1":
+            send("A0 00 00 09 99 10 10 Auto Off", 10000)
+        if readerType == "NEO2":
+            send("A0 00 00 09 99 10 10 Auto Off (NEO2)", 10000)
+        result = wait("Configuration Change Response", 10000)
     log("--- PT Stop >>> will get OC as status code")
-    send("PT Stop")
+    send("PT Stop", 10000)
     pause(1500)
-    log("\r\n")
     PrintMyResult(result)
 except SystemExit:
     pass

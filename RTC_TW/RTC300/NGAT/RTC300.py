@@ -1,541 +1,210 @@
-import sys
+# RTC300: the 24-hr self-check time (25-07) is set to the reader time + 2 minutes, then the reader
+# must reboot at that time.
+# Converted from RTC300.pts. SRED reader only. Commands are also in RTC300.txt.
+
 import time
+from System.Diagnostics import Stopwatch
+
 RetOfStep = True
-Result= True
+Result = True
 
-Key='0123456789abcdeffedcba9876543210'
-MacKey='0123456789abcdeffedcba9876543210'
-PAN=''
-strKey = '0123456789ABCDEFFEDCBA9876543210'
-
-MIN_TIMEOUT = 1000
-# Docklight send sequences:  name -> (TID in RTC300.txt, command body, original frame)
-SEQ = {
-    "25-06 Get RTC Date and Time": ("25-06 Get RTC Date and Time", "25 06", "56 69 56 4F 74 65 63 68 32 00 25 06 00 00 00 00"),
-    "25-07 Set 24-hr Self-Check Time": ("25-07 Set 24-hr Self-Check Time", "25 07 ?? ??", "56 69 56 4F 74 65 63 68 32 00 25 07 00 02 ?? ?? 00 00"),
-    "25-07 Get 24-hr Self-Check Time": ("25-07 Get 24-hr Self-Check Time", "25 07", "56 69 56 4F 74 65 63 68 32 00 25 07 00 00 00 00"),
-    "25-07 Set 24-hr Self-Check Time (default)": ("25-07 Set 24-hr Self-Check Time (default)", "25 07 00 00", "56 69 56 4F 74 65 63 68 32 00 25 07 00 02 00 00 00 00"),
-}
-# Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
+# Expected replies
 RX = {
     "25-06 resp": "56 69 56 4F 74 65 63 68 32 00 25 00 00 06",
     "Get self-check time": "56 69 56 4F 74 65 63 68 32 00 25 00 00 02",
     "Set self-check time": "56 69 56 4F 74 65 63 68 32 00 25 00 00 00",
 }
-RX_ORDER = ["25-06 resp", "Get self-check time", "Set self-check time"]
 
-# =====================================================================
-#  Docklight -> NGAT helper functions (auto generated, do not edit)
-# =====================================================================
-class _EmptyT(object):
-    def __str__(self): return ""
-    def __repr__(self): return "Empty"
-    def __nonzero__(self): return False
-    def __bool__(self): return False
-    def __int__(self): return 0
-    def __float__(self): return 0.0
-EMPTY = _EmptyT()
+replies = []         # replies of the last command
+watch = Stopwatch.StartNew()
 
-def vb_isempty(x): return x is EMPTY
 
-def vb_num(x):
-    if x is EMPTY or x is None or x == "": return 0
-    if x is True: return -1
-    if x is False: return 0
-    if isinstance(x, (int, long, float)): return x
-    s = str(x).strip()
-    try:
-        if s.lower().startswith("&h"): return int(s[2:], 16)
-        if "." in s: return float(s)
-        return int(s)
-    except Exception:
-        return x
+def send(name, command, timeout_ms):
+    # Always SendIOCommand: on the real reader DL.SendCommand failed with "Object reference not set".
+    # After a send error (ex. the reader reboots): reconnect and try once more.
+    del replies[:]
+    for attempt in (1, 2):
+        before = read_slots()
+        start = now_ms()
+        try:
+            DL.SendIOCommand("IDG", command, timeout_ms, 1)
+        except Exception as e:
+            DL.SetWindowText("Orange", "Send error on [%s]: %s" % (name, e))
+            if attempt == 1:
+                reconnect()
+            else:
+                warn("[" + name + "] could not be sent after reconnecting")
+            continue
+        # Without an answer NGAT still holds the replies of the previous command: do not use them
+        frames = read_slots()
+        if now_ms() - start < timeout_ms or frames != before:
+            replies.extend(frames)
+        break
+    if not replies:
+        DL.SetWindowText("Orange", "[" + name + "] no response")
 
-def _isnum(x):
-    if isinstance(x, bool): return True
-    if isinstance(x, (int, long, float)): return True
-    return False
 
-def _cmpv(a, b):
-    if a is EMPTY: a = 0 if _isnum(b) else ""
-    if b is EMPTY: b = 0 if _isnum(a) else ""
-    if _isnum(a) and not _isnum(b):
-        try: b = float(str(b))
-        except Exception: a = str(a)
-    elif _isnum(b) and not _isnum(a):
-        try: a = float(str(a))
-        except Exception: b = str(b)
-    if a is True: a = -1
-    if b is True: b = -1
-    if a is False: a = 0
-    if b is False: b = 0
-    return a, b
-
-def vb_eq(a, b): a, b = _cmpv(a, b); return a == b
-def vb_ne(a, b): a, b = _cmpv(a, b); return a != b
-def vb_lt(a, b): a, b = _cmpv(a, b); return a < b
-def vb_gt(a, b): a, b = _cmpv(a, b); return a > b
-def vb_le(a, b): a, b = _cmpv(a, b); return a <= b
-def vb_ge(a, b): a, b = _cmpv(a, b); return a >= b
-
-def truthy(x):
-    if x is EMPTY or x is None: return False
-    if isinstance(x, basestring):
-        n = vb_num(x)
-        if isinstance(n, basestring): return len(n) > 0
-        return n != 0
-    return bool(x)
-
-def vb_and(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) and truthy(b)
-    try: return int(vb_num(a)) & int(vb_num(b))
-    except Exception: return truthy(a) and truthy(b)
-
-def vb_or(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) or truthy(b)
-    try: return int(vb_num(a)) | int(vb_num(b))
-    except Exception: return truthy(a) or truthy(b)
-
-def vb_add(a, b):
-    if isinstance(a, basestring) and isinstance(b, basestring): return a + b
-    return vb_num(a) + vb_num(b)
-
-def vb_sub(a, b): return vb_num(a) - vb_num(b)
-
-def vb_str(x):
-    if x is True: return "True"
-    if x is False: return "False"
-    if isinstance(x, float) and x == int(x): return str(int(x))
-    return str(x)
-
-def cat(*a): return "".join(vb_str(x) for x in a)
-def vb_int(x): return int(vb_num(x))
-def vb_fix(x): return int(vb_num(x))
-def vb_float(x): return float(vb_num(x))
-def vb_asc(x): return ord(str(x)[0])
-def vb_len(x): return len(vb_str(x))
-def vb_left(s, n): return vb_str(s)[:int(vb_num(n))]
-def vb_right(s, n):
-    n = int(vb_num(n)); s = vb_str(s)
-    return s[-n:] if n > 0 else ""
-def vb_mid(s, st, n=None):
-    s = vb_str(s); st = int(vb_num(st)) - 1
-    return s[st:] if n is None else s[st:st + int(vb_num(n))]
-def vb_hex(x): return "%X" % int(vb_num(x))
-def vb_trim(x): return vb_str(x).strip()
-def vb_ltrim(x): return vb_str(x).lstrip()
-def vb_rtrim(x): return vb_str(x).rstrip()
-def vb_ucase(x): return vb_str(x).upper()
-def vb_lcase(x): return vb_str(x).lower()
-def vb_instr(a, b, c=None):
-    if c is None: return vb_str(a).find(vb_str(b)) + 1
-    return vb_str(b).find(vb_str(c), int(vb_num(a)) - 1) + 1
-def vb_replace(s, a, b): return vb_str(s).replace(vb_str(a), vb_str(b))
-def vb_split(s, d=" ", count=-1, compare=0):
-    # VBScript Split(expr, delimiter, count, compare); count/compare are accepted and ignored
-    return vb_str(s).split(vb_str(d))
-def vb_join(a, d=" "): return vb_str(d).join(vb_str(x) for x in a)
-def vb_isnumeric(x): return not isinstance(vb_num(x), basestring)
-def vb_rnd(*a):
-    import random
-    return random.random()
-def vb_noop(*a): return None
-def vb_timer():
-    t = time.localtime()
-    return t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec + (time.time() % 1)
-def vb_array(*a): return list(a)
-def vb_ubound(a): return len(a) - 1
-def vb_lbound(a): return 0
-def vb_space(n): return " " * int(vb_num(n))
-def vb_now(): return time.strftime("%Y/%m/%d %H:%M:%S")
-def vb_sqr(x): return vb_num(x) ** 0.5
-def vb_strreverse(x): return vb_str(x)[::-1]
-def vb_dim(*n):
-    if not n: return []
-    if len(n) == 1: return [EMPTY] * (int(vb_num(n[0])) + 1)
-    return [vb_dim(*n[1:]) for i in range(int(vb_num(n[0])) + 1)]
-def vb_quit(*a): raise SystemExit()
-def vb_unsupported(txt):
-    warn("Docklight statement not converted: " + txt)
-    return 0
-
-# ---------------- log / dialogs ----------------
-def log(*a):
-    txt = "".join(vb_str(x) for x in a)
-    for ln in txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        if ln.strip():
-            DL.SetWindowText("Black", ln)
-
-def fail(msg):
-    DL.fails = DL.fails + 1
-    DL.SetWindowText("Red", "***** FAIL ***** " + vb_str(msg))
-
-def warn(msg):
-    DL.warnings = DL.warnings + 1
-    DL.SetWindowText("Orange", "Warning: " + vb_str(msg))
-
-def pause(ms=0):
-    time.sleep(vb_num(ms) / 1000.0)
-
-def msgbox(text, flags=0, title=""):
-    flags = int(vb_num(flags)) & 7
-    text = vb_str(text)
-    r = DL.ShowMessageBox(vb_str(title), text, 0)
-    ok = (r == 1)
-    if flags == 0: return 1
-    if flags == 1: return 1 if ok else 2
-    if flags in (3, 4): return 6 if ok else 7
-    if flags == 5: return 4 if ok else 2
-    return 1 if ok else 2
-
-def inputbox(prompt, title="", default=""):
-    try:
-        import clr
-        clr.AddReference("Microsoft.VisualBasic")
-        from Microsoft.VisualBasic import Interaction
-        return Interaction.InputBox(vb_str(prompt), vb_str(title), vb_str(default), -1, -1)
-    except Exception as e:
-        warn("InputBox not available (" + str(e) + "), default value used: " + vb_str(default))
-        return default
-
-def StepPrompt(txt):
-    log(txt)
-    msgbox(txt, 0, "Test Step")
-
-def MyDebug(txt):
-    log(txt, " = ", result)
-
-def ReverseResult(x):
-    global result
-    if vb_eq(x, 1): result = 0
-    elif vb_eq(x, 0): result = 1
-
-_step = [0]
-def PrintMyResult(x):
-    _step[0] = _step[0] + 1
-    if (not truthy(x)) or vb_ne(errCnt, 0):
-        fail("Result = FAILED (check point %d)" % _step[0])
-    else:
-        log("Result = PASSED (check point %d)" % _step[0])
-
-def summary():
-    if (0 < (DL.fails + DL.warnings)):
-        DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
-    else:
-        DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
-
-# ---------------- Docklight send / receive emulation ----------------
-_last = {"tid": None, "name": "", "rsp": [], "tx": [], "rxname": "", "rx": [], "ms": None}
-
-try:
-    import clr
-    from System.Diagnostics import Stopwatch as _SW
-    _sw = _SW.StartNew()
-    def _now_ms(): return _sw.Elapsed.TotalMilliseconds
-except Exception:
-    def _now_ms(): return time.time() * 1000.0
-
-def _norm(name):
-    return " ".join(vb_str(name).split()).lower()
-
-def _find_seq(name):
-    name = vb_str(name)
-    if name in SEQ: return name
-    n = _norm(name)
-    for k in SEQ:
-        if _norm(k) == n: return k
-    return None
-
-def _find_rx(name):
-    name = vb_str(name)
-    if name in RX: return name
-    n = _norm(name)
-    for k in RX:
-        if _norm(k) == n: return k
-    return None
-
-def _param_bytes(param, fmt):
-    fmt = vb_str(fmt).upper() if fmt is not None else "A"
-    p = vb_str(param)
-    if fmt == "D":
-        return ["%02X" % (int(x) & 0xFF) for x in p.split()]
-    if fmt == "H":
-        return [x.upper().zfill(2) for x in p.split()]
-    return ["%02X" % ord(c) for c in p]
-
-def _resp_list():
-    out = []
+def read_slots():
+    # All replies NGAT holds. An empty slot can be followed by a late reply: do not stop there
+    frames = []
     for i in range(10):
         try:
-            r = DL.Get_RXResponse(i)
+            frames.append(spaced(DL.Get_RXResponse(i)))
         except Exception:
             break
-        if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
-    return out
+    while frames and not frames[-1]:
+        frames.pop()
+    return frames
 
-def _bytes(r):
-    h = "".join(vb_str(r).split())
-    return [h[i:i + 2] for i in range(0, len(h), 2)]
 
-def _match(resp, pat):
-    import re
-    rx = ""
-    for tk in pat.split():
-        if tk == "??": rx += "[0-9A-F]{2} ?"
-        elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
-        else: rx += re.escape(tk) + " ?"
-    return re.search(rx, resp + " ") is not None
-
-def _reconnect():
-    """Close and reopen the reader connection after a send error"""
+def reconnect():
     DL.SetWindowText("Orange", "Reconnecting to the reader...")
-    try: DL.CloseDevice()
-    except Exception: pass
-    time.sleep(3)
-    try: DL.OpenDevice()
-    except Exception as e: DL.SetWindowText("Orange", "OpenDevice error: " + str(e))
-    time.sleep(1)
+    try:
+        DL.CloseDevice()
+    except Exception:
+        pass
+    pause(3000)
+    try:
+        DL.OpenDevice()
+    except Exception as e:
+        DL.SetWindowText("Orange", "OpenDevice error: " + str(e))
+    pause(1000)
 
-def send(name, param=None, fmt=None, tmo=None):
-    """DL.SendSequence replacement: runs the TID of the .txt file"""
-    key = None
-    if (name is None or vb_str(name).strip() == "") and param is not None:
-        key = "RAW " + " ".join(vb_str(param).upper().split())
-        if key not in SEQ: key = None
-    else:
-        key = _find_seq(name)
-    if key is None:
-        warn("Send sequence not found: [" + vb_str(name) + "]")
-        _last.update(tid=None, name=vb_str(name), rsp=[])
-        return False
-    tid, tmpl, frame = SEQ[key]
-    body = tmpl
-    if "??" in tmpl and key[:4] != "RAW ":
-        pb = _param_bytes(param, fmt) if param is not None else []
-        out = []
-        for b in tmpl.split():
-            if b == "??":
-                out.append(pb.pop(0) if pb else "00")
-            else:
-                out.append(b)
-        body = " ".join(out)
-    hdr = "56 69 56 4F 74 65 63 68 32 00".split()
-    bb = body.split()
-    ln = len(bb) - 2
-    _last["tx"] = hdr + bb[:2] + ["%02X" % (ln >> 8), "%02X" % (ln & 0xFF)] + bb[2:] + ["00", "00"]
-    _last["txname"] = key
-    if "DL_OnSend" in globals():
-        try: DL_OnSend()
-        except Exception as e: warn("DL_OnSend: " + str(e))
-    t0 = _now_ms()
-    ok = False
-    for attempt in range(2):
-        try:
-            # All commands go out with SendIOCommand: on the real reader, DL.SendCommand(tid)
-            # threw "Object reference not set" for 25-06 after the reboot, while
-            # SendIOCommand kept working. 1 response expected.
-            io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-            ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
-            ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
-            break
-        except Exception as e:
-            # NGAT raises an error when the reader connection is lost (e.g. reader rebooting):
-            # log it, reconnect and retry once instead of stopping the script
-            DL.SetWindowText("Orange", "Send [" + key + "] error: " + str(e))
-            if attempt == 0:
-                _reconnect()
-            else:
-                warn("Send [" + key + "] failed after reconnect")
-    ms = _now_ms() - t0
-    rsp = _resp_list()
-    if not ok:
-        # no response: do not use the reply of the previous command (still in the RX slots)
-        DL.SetWindowText("Orange", "[" + key + "] no response")
-        rsp = []
-    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
-    if "DL_OnReceive" in globals():
-        for r in rsp:
-            nm = ""
-            for k in RX_ORDER:
-                if _match(r, RX[k]):
-                    nm = k
-                    break
-            if nm:
-                _last["rxname"] = nm
-                _last["rx"] = _bytes(r)
-                try: DL_OnReceive()
-                except Exception as e: warn("DL_OnReceive: " + str(e))
-    return ok
 
-def wait(name, count=1, tmo=None):
-    """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
-    key = _find_rx(name)
-    if key is None:
-        warn("Receive sequence not found: [" + vb_str(name) + "]")
-        return 0
-    pat = RX[key]
-    if _last["tid"] is None:
-        DL.SetWindowText("Orange", "No command sent before waiting for [" + key + "]")
-        return 0
-    rsp = _last["rsp"]
-    hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
-    idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
-    if ok and len(hit) >= int(vb_num(count)):
-        # response time is NOT enforced (only the data is checked)
-        DL.SetWindowText("Green", "[" + key + "] received")
+def wait(name):
+    # Check the replies of the last command: 1 = expected reply received, 0 = not
+    # (the response time is not checked)
+    hits = [i for i, reply in enumerate(replies) if RX[name] in reply]
+    if hits and DL.Check_RXResponse(hits[0], RX[name], False):
+        DL.SetWindowText("Green", "[" + name + "] received")
         return 1
-    DL.SetWindowText("Orange", "[" + key + "] not received")
+    DL.SetWindowText("Orange", "[" + name + "] not received")
     return 0
 
-def reset(*a):
-    return None
 
-def rx_peek(pos, fmt=None):
-    b = _last.get("rx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
+def reply_data(name):
+    # Data bytes of the expected reply (after header, command, status and length)
+    for reply in replies:
+        if RX[name] in reply:
+            return reply.split(RX[name], 1)[1].split()
+    return []
 
-def rx_name(): return _last.get("rxname", "")
-def rx_data(fmt=None): return " ".join(_last.get("rx", []))
-def tx_peek(pos, fmt=None):
-    b = _last.get("tx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-def tx_name(): return _last.get("txname", "")
-def tx_data(fmt=None): return " ".join(_last.get("tx", []))
-def rx_count(*a): return len(_last.get("rsp", []))
 
-def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
-        return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
-        return "GR"
-    return "NEO1"
+def spaced(frame):
+    # "5669..." or "56 69 ..." => "56 69 ..."
+    frame = "".join(str(frame or "").upper().split())
+    return " ".join(frame[i:i + 2] for i in range(0, len(frame), 2))
 
-# =====================================================================
-#  Converted from RTC300.pts
-# =====================================================================
-result = 1
-errCnt = 0
-Prompting = ["OFF", "ON"]
-authn = 1
-authnMsg = ""
-ProjectName = "RTC300"
-CheckHour = EMPTY
-CheckMin = EMPTY
-CheckTime = EMPTY
-CheckTimeNow = EMPTY
-HourTarget = []
-i = EMPTY
-m = EMPTY
-MinNow = EMPTY
-MinTarget = []
-MyArray = []
-n = EMPTY
-resultName = EMPTY
-rx = EMPTY
-SecNow = EMPTY
-usercheck = EMPTY
-MinTarget = vb_dim(240)
-HourTarget = vb_dim(240)
 
-def DL_OnReceive():
-    global CheckHour, CheckMin, CheckTime, CheckTimeNow, MinNow, MyArray, SecNow, m, result, resultName, rx
-    resultName = rx_name()
-    _t1 = resultName
-    if vb_eq(_t1, "25-06 resp"):
-        rx = rx_data("H")
-        MyArray = vb_split(rx, " ", (-vb_num(1)), 1)
-        CheckTimeNow = cat(MyArray[vb_int(17)], " ", MyArray[vb_int(18)])
-        MinNow = MyArray[vb_int(18)]
-        SecNow = MyArray[vb_int(19)]
-        log(cat("\r\n", "\r\n", "Reader current time (H/M) = ", CheckTimeNow))
-        if vb_eq(MyArray[vb_int(18)], 58):
-            MyArray[vb_int(18)] = 0
-            MyArray[vb_int(17)] = vb_add(MyArray[vb_int(17)], 1)
-        elif vb_eq(MyArray[vb_int(18)], 59):
-            MyArray[vb_int(18)] = 1
-            MyArray[vb_int(17)] = vb_add(MyArray[vb_int(17)], 1)
-        else:
-            MyArray[vb_int(18)] = vb_add(vb_fix(MyArray[vb_int(18)]), 2)
-            if vb_lt(MyArray[vb_int(18)], 10):
-                MyArray[vb_int(18)] = cat("0", MyArray[vb_int(18)])
-        CheckTime = cat(MyArray[vb_int(17)], " ", MyArray[vb_int(18)])
-        HourTarget[vb_int(m)] = MyArray[vb_int(17)]
-        MinTarget[vb_int(m)] = MyArray[vb_int(18)]
-        m = vb_add(m, 1)
-    elif vb_eq(_t1, "Get self-check time"):
-        rx = rx_data("H")
-        MyArray = vb_split(rx, " ", (-vb_num(1)), 1)
-        CheckHour = MyArray[vb_int(14)]
-        CheckMin = MyArray[vb_int(15)]
-        if truthy(vb_or(vb_ne(vb_fix(CheckHour), vb_fix(HourTarget[vb_int(0)])), vb_ne(vb_fix(CheckMin), vb_fix(MinTarget[vb_int(0)])))):
-            result = 0
+def log(text):
+    DL.SetWindowText("Black", text)
+
+
+def fail(text):
+    DL.fails = DL.fails + 1
+    DL.SetWindowText("Red", "***** FAIL ***** " + text)
+
+
+def warn(text):
+    DL.warnings = DL.warnings + 1
+    DL.SetWindowText("Orange", "Warning: " + text)
+
+
+def pause(ms):
+    time.sleep(ms / 1000.0)
+
+
+def now_ms():
+    return watch.Elapsed.TotalMilliseconds
+
+
+def read_clock(timeout_ms):
+    # 25-06. Keeps the reader time in clock: [hour, minute, second], ex. ["02", "25", "28"]
+    global clock
+    send("25-06 Get RTC Date and Time", "25 06", timeout_ms)
+    data = reply_data("25-06 resp")
+    if data:
+        clock = data[3:6]                  # YY MM DD hh mm ss
+        log("Reader current time (H/M) = " + " ".join(clock[:2]))
+    return wait("25-06 resp")
+
+
+def two_minutes_later(hour, minute):
+    if minute >= 58:
+        return hour + 1, minute - 58
+    return hour, minute + 2
+
+
+def is_time_to_stop():
+    # True: self-check time reached, or 3 s or less before it
+    minute, second = int(clock[1]), int(clock[2])
+    return minute == target[1] or (minute == target[1] - 1 and second >= 57)
+
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: RTC300")
-
-# This test must run on an SRED reader: OK = SRED reader, Cancel = FAIL and stop
-if DL.ShowMessageBox("", "Is the reader under test an SRED reader?", 0) != 1:
+if DL.ShowMessageBox("", "Is the reader under test an SRED reader?", 0) == 1:
+    log("Reader under test: SRED reader (confirmed by operator)")
+    result = 1
+else:
     fail("[Setup] Reader is not an SRED reader, test stopped")
     DL.SetWindowText("Red", "This test requires an SRED reader. Please use an SRED reader and run the test again.")
-    summary()
-    raise SystemExit()
-log("Reader under test: SRED reader (confirmed by operator)")
+    result = 0
 
-try:
-    if vb_ne(result, 0):
-        reset()
-        log(cat("\r\n", "--- 25-06 Get RTC Date and Time"))
-        send("25-06 Get RTC Date and Time", tmo=10000)
-        result = wait("25-06 resp", 1, 10000)
-        # Shown in red with markers so the operator can note down the target time
-        DL.SetWindowText("Red", cat(">>>>>>>>>> Target Self-Check time (H/M) = ", CheckTime, " <<<<<<<<<<"))
-    if vb_ne(result, 0):
-        reset()
-        log(cat("\r\n", "\r\n", "--- 25-07 Set 24-hr Self-Check Time ", "(", CheckTime, ")"))
-        send("25-07 Set 24-hr Self-Check Time", CheckTime, "H", tmo=10000)
-        result = wait("Set self-check time", 1, 10000)
-        if vb_ne(result, 0):
-            log(cat("\r\n", "\r\n", "The reader was rebooted (waited 30 sec)....."))
-            pause(30000)
-    if vb_ne(result, 0):
-        reset()
-        log(cat("\r\n", "\r\n", "--- 25-07 Get 24-hr Self-Check Time"))
-        send("25-07 Get 24-hr Self-Check Time", tmo=10000)
-        result = wait("Get self-check time", 1, 10000)
-    if vb_ne(result, 0):
-        msgbox("Make sure reader will reboot on time (Target Self-Check time)", 0)
-        n = 240
-        i = 1
-        _t1_end = vb_num(n)
-        _t1_step = vb_num(1)
-        while (vb_num(i) <= _t1_end) if _t1_step >= 0 else (vb_num(i) >= _t1_end):
-            log("\r\n")
-            send("25-06 Get RTC Date and Time", tmo=2000)
-            result = wait("25-06 resp", 1, 2000)
-            pause(500)
-            if vb_eq(vb_fix(MinNow), vb_fix(MinTarget[vb_int(0)])):
-                i = vb_add(n, 1)
-            if truthy(vb_and((vb_eq(vb_fix(MinNow), vb_sub(vb_fix(MinTarget[vb_int(0)]), 1))), vb_ge(vb_fix(SecNow), 57))):
-                i = vb_add(n, 1)
-            i = vb_num(i) + _t1_step
-        usercheck = msgbox("Does reader reboot on time (Target Self-Check time)?", 4)
-        if vb_eq(usercheck, 7):
-            result = 0
-    if vb_ne(result, 0):
-        reset()
-        log(cat("\r\n", "\r\n", "--- 25-07 Set 24-hr Self-Check Time (default)"))
-        send("25-07 Set 24-hr Self-Check Time (default)", tmo=10000)
-        result = wait("Set self-check time", 1, 10000)
-    log("\r\n")
-except SystemExit:
-    pass
-if not truthy(result):
+clock = []
+target = ()          # self-check time (hour, minute)
+time_changed = False # True: the default must be set again at the end
+if result:
+    log("--- 25-06 Get RTC Date and Time")
+    result = read_clock(10000)
+    if clock:
+        target = two_minutes_later(int(clock[0]), int(clock[1]))
+
+if result:
+    target_text = "%02d %02d" % target
+    # Shown in red with markers so the operator can note down the target time
+    DL.SetWindowText("Red", ">>>>>>>>>> Target Self-Check time (H/M) = " + target_text + " <<<<<<<<<<")
+    log("--- 25-07 Set 24-hr Self-Check Time (" + target_text + ")")
+    time_changed = True
+    send("25-07 Set 24-hr Self-Check Time", "25 07 " + target_text, 10000)
+    result = wait("Set self-check time")
+    if result:
+        log("The reader was rebooted (waited 30 sec).....")
+        pause(30000)
+
+if result:
+    log("--- 25-07 Get 24-hr Self-Check Time")
+    send("25-07 Get 24-hr Self-Check Time", "25 07", 10000)
+    result = wait("Get self-check time")
+    data = reply_data("Get self-check time")
+    if data and " ".join(data[:2]) != target_text:
+        result = 0
+        DL.SetWindowText("Red", "Self-Check time of the reader = %s, expected %s" % (" ".join(data[:2]), target_text))
+
+if result:
+    DL.ShowMessageBox("", "Make sure reader will reboot on time (Target Self-Check time)", 0)
+    for i in range(240):
+        result = read_clock(2000)
+        pause(500)
+        if is_time_to_stop():
+            break
+    if DL.ShowMessageBox("", "Does reader reboot on time (Target Self-Check time)?", 0) != 1:
+        result = 0
+
+# ---------------- RESTORE ----------------
+# Also after a failure: else the reader keeps rebooting every day at the test time
+if time_changed:
+    log("--- 25-07 Set 24-hr Self-Check Time (default)")
+    send("25-07 Set 24-hr Self-Check Time (default)", "25 07 00 00", 10000)
+    if not wait("Set self-check time"):
+        result = 0
+        DL.SetWindowText("Red", "Self-Check time was NOT set back to the default (25 07 00 00)")
+
+# ---------------- RESULT ----------------
+if not result and DL.fails == 0:
     fail("Final result = FAILED")
-summary()
+
+if DL.fails + DL.warnings > 0:
+    DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
+else:
+    DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")

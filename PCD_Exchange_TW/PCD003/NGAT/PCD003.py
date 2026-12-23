@@ -1,542 +1,182 @@
-import sys
+# PCD003: converted from PCD003.pts
+import re
 import time
+from System.Diagnostics import Stopwatch
+
 RetOfStep = True
-Result= True
+Result = True
 
-Key='0123456789abcdeffedcba9876543210'
-MacKey='0123456789abcdeffedcba9876543210'
-PAN=''
-strKey = '0123456789ABCDEFFEDCBA9876543210'
-
-MIN_TIMEOUT = 1000
-# Docklight send sequences:  name -> (TID in PCD003.txt, command body, original frame)
-SEQ = {
-    "Start PT Mode": ("Start PT Mode", "2C 01 01", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 01 1D 19"),
-    "Turn On Antenna": ("Turn On Antenna", "28 01 01", "56 69 56 4F 74 65 63 68 32 00 28 01 00 01 01 94 1F"),
-    "Set Msg LED Buzzer Present": ("Set Msg LED Buzzer Present", "01 02 01 00 00 01", "56 69 56 4F 74 65 63 68 32 00 01 02 00 04 01 00 00 01 21 7E"),
-    "Poll For Token": ("Poll For Token", "2C 02 00 C8", "56 69 56 4F 74 65 63 68 32 00 2C 02 00 02 00 C8 06 6B"),
-    "Auth Sector 0": ("Auth Sector 0", "2C 06 03 01 FF FF FF FF FF FF", "56 69 56 4F 74 65 63 68 32 00 2C 06 00 08 03 01 FF FF FF FF FF FF C4 6E"),
-    "Auth Sector 1": ("Auth Sector 1", "2C 06 07 01 FF FF FF FF FF FF", "56 69 56 4F 74 65 63 68 32 00 2C 06 00 08 07 01 FF FF FF FF FF FF CB 03"),
-    "Read Block 0, Mf std": ("Read Block 0, Mf std", "2C 07 31 00", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 31 00 4B DC"),
-    "Read Block 4, Mf std": ("Read Block 4, Mf std", "2C 07 31 04", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 31 04 0B 58"),
-    "Read Block 0 - 3, Mf std": ("Read Block 0 - 3, Mf std", "2C 07 33 00", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 33 00 2D BE"),
-    "Read Block 0 - 15, Mf std, blank card": ("Read Block 0 - 15, Mf std, blank card", "2C 07 3F 00", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 3F 00 68 D3"),
-    "Read Blocks 45689ACDE, Mf std, blank card": ("Read Blocks 45689ACDE, Mf std, blank card", "2C 07 39 04", "56 69 56 4F 74 65 63 68 32 00 2C 07 00 02 39 04 82 F1"),
-    "Write Block 4 w/44's": ("Write Block 4 w/44's", "2C 08 31 04 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 04 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44 1C 9C"),
-    "Write Block 4 w/ 00's": ("Write Block 4 w/ 00's", "2C 08 31 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 08 00 12 31 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 4C A5"),
-    "MIFARE PCD SINGLE CMD": ("MIFARE PCD SINGLE CMD", "2C 02 00 C8", "56 69 56 4F 74 65 63 68 32 00 2C 02 00 02 00 C8 06 6B"),
-    "PCD Load Key 0F0F0F0F": ("PCD Load Key 0F0F0F0F", "2C 04 19 00 00 29 68 01 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 13 19 00 00 29 68 01 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F 89 0E"),
-    "PCD Auth Sector 0 - add card snr": ("PCD Auth Sector 0 - add card snr", "2C 04 0C 00 00 29 68 01 0F 60 03 BD B5 E9 02", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 0D 0C 00 00 29 68 01 0F 60 03 BD B5 E9 02 9E 16"),
-    "PCD Auth Sector 1 - add card snr": ("PCD Auth Sector 1 - add card snr", "2C 04 0C 00 00 29 68 01 0F 60 07 D3 AC 5A E3", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 0D 0C 00 00 29 68 01 0F 60 07 D3 AC 5A E3 3B 97"),
-    "PCD Auth Sector 1 - add card snr-mindy": ("PCD Auth Sector 1 - add card snr-mindy", "2C 04 0C 00 00 29 68 01 0F 60 07 7E BD BA E5", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 0D 0C 00 00 29 68 01 0F 60 07 7E BD BA E5 EC 40"),
-    "PCD Read Block 0": ("PCD Read Block 0", "2C 04 1E 00 00 29 68 01 0F 30 00", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 09 1E 00 00 29 68 01 0F 30 00 C1 2C"),
-    "PCD Read Block 1": ("PCD Read Block 1", "2C 04 1E 00 00 29 68 01 0F 30 01", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 09 1E 00 00 29 68 01 0F 30 01 D1 0D"),
-    "PCD Read Block 2": ("PCD Read Block 2", "2C 04 1E 00 00 29 68 01 0F 30 00", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 09 1E 00 00 29 68 01 0F 30 00 C1 2C"),
-    "PCD Read Block 3": ("PCD Read Block 3", "2C 04 1E 00 00 29 68 01 0F 30 03", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 09 1E 00 00 29 68 01 0F 30 03 F1 4F"),
-    "PCD Read Block 4": ("PCD Read Block 4", "2C 04 1E 00 00 29 68 01 0F 30 04", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 09 1E 00 00 29 68 01 0F 30 04 81 A8"),
-    "PCD Read Block 5": ("PCD Read Block 5", "2C 04 1E 00 00 29 68 01 0F 30 05", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 09 1E 00 00 29 68 01 0F 30 05 91 89"),
-    "PCD Read Block 6": ("PCD Read Block 6", "2C 04 1E 00 00 29 68 01 0F 30 06", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 09 1E 00 00 29 68 01 0F 30 06 A1 EA"),
-    "PCD Read Block 7": ("PCD Read Block 7", "2C 04 1E 00 00 29 68 01 0F 30 07", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 09 1E 00 00 29 68 01 0F 30 07 B1 CB"),
-    "PCD Write Block 4": ("PCD Write Block 4", "2C 04 1E 00 00 29 68 01 07 A0 04", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 09 1E 00 00 29 68 01 07 A0 04 30 E2"),
-    "PCD Write Block 5": ("PCD Write Block 5", "2C 04 1E 00 00 29 68 01 07 A0 05", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 09 1E 00 00 29 68 01 07 A0 05 20 C3"),
-    "PCD Write Block 6": ("PCD Write Block 6", "2C 04 1E 00 00 29 68 01 07 A0 06", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 09 1E 00 00 29 68 01 07 A0 06 10 A0"),
-    "PCD Write Data - 00's": ("PCD Write Data - 00's", "2C 04 1E 00 00 29 68 01 07 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 17 1E 00 00 29 68 01 07 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 9C 51"),
-    "PCD Write Data - 44's": ("PCD Write Data - 44's", "2C 04 1E 00 00 29 68 01 07 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 17 1E 00 00 29 68 01 07 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44 CC 68"),
-    "PCD Write Data - 55's": ("PCD Write Data - 55's", "2C 04 1E 00 00 29 68 01 07 55 55 55 55 55 55 55 55 55 55 55 55 55 55 55 55", "56 69 56 4F 74 65 63 68 32 00 2C 04 00 17 1E 00 00 29 68 01 07 55 55 55 55 55 55 55 55 55 55 55 55 55 55 55 55 9C 6E"),
-    "MISC COMMANDS": ("MISC COMMANDS", "2C 02 00 C8", "56 69 56 4F 74 65 63 68 32 00 2C 02 00 02 00 C8 06 6B"),
-    "Flash LED": ("Flash LED", "0A 02 FF 01", "56 69 56 4F 74 65 63 68 32 00 0A 02 00 02 FF 01 F5 18"),
-    "Buzzer Short Non-Blocking": ("Buzzer Short Non-Blocking", "0B 01 01", "56 69 56 4F 74 65 63 68 32 00 0B 01 00 01 01 72 79"),
-    "Turn Off Antenna": ("Turn Off Antenna", "28 01 00", "56 69 56 4F 74 65 63 68 32 00 28 01 00 01 00 84 3E"),
-    "Set Msg LED Buzzer Welcome": ("Set Msg LED Buzzer Welcome", "01 02 00 00 FF 00", "56 69 56 4F 74 65 63 68 32 00 01 02 00 04 00 00 FF 00 4B 1B"),
-    "Stop Passthru": ("Stop Passthru", "2C 01 00", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38"),
-    "Turn Off LED": ("Turn Off LED", "0A 02 FF 00", "56 69 56 4F 74 65 63 68 32 00 0A 02 00 02 FF 00 E5 39"),
-    "Set Msg LED Buzzer Thank You": ("Set Msg LED Buzzer Thank You", "01 02 04 01 FF 02", "56 69 56 4F 74 65 63 68 32 00 01 02 00 04 04 01 FF 02 C8 C6"),
-    "Halt Card": ("Halt Card", "2C 09 01", "56 69 56 4F 74 65 63 68 32 00 2C 09 00 01 01 98 DA"),
-    "Beep Buzzer": ("Beep Buzzer", "0B 02 01", "56 69 56 4F 74 65 63 68 32 00 0B 02 00 01 01 E9 A5"),
-    "Auto Poll": ("Auto Poll", "01 01 00", "56 69 56 4F 74 65 63 68 32 00 01 01 00 01 00 F6 24"),
-    "Poll On Demand": ("Poll On Demand", "01 01 01", "56 69 56 4F 74 65 63 68 32 00 01 01 00 01 01 D7 34"),
-    "Get EMV Params": ("Get EMV Params", "03 02", "56 69 56 4F 74 65 63 68 32 00 03 02 00 00 5B 91"),
-    "RAW 56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38": ("Raw 2C 01 00", "2C 01 00", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38"),
-}
-# Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
+# Expected replies (?? = any byte)
 RX = {
     "Poll For Token MPS001 4 byte UID": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 05 03 D3 AC 5A E3 2D 39",
     "Poll For Token MPS001 4 byte UID-mindy": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 05 03 7E BD BA E5",
     "Auth Sector Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 05 00 00 00 00 00 14 F0",
     "Write Block Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 06 00 00 00 00 ?? 0A",
     "Write in Block Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 06 00 00 00 00 08 0A 52 D4",
-    "Read Block 0 Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 15 00 00 00 00 80 BD B5 E9 02 E3 08 04 00 02 CD 64 57 61 10 17 09 12 44",
-    "Read Block 1 Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 15 00 00 00 00 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 43 13",
-    "Read Block 2 Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 15 00 00 00 00 80 BD B5 E9 02 E3 08 04 00 02 CD 64 57 61 10 17 09 12 44",
-    "Read Block 3 Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 15 00 00 00 00 80 00 00 00 00 00 00 FF 07 80 69 FF FF FF FF FF FF 6D 34",
-    "Read Block 4 Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 15 00 00 00 00 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 43 13",
-    "Read Block 5 Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 15 00 00 00 00 80 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44 13 2A",
     "Read Block 6 Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 15 00 00 00 00 80 55 55 55 55 55 55 55 55 55 55 55 55 55 55 55 55 43 2C",
-    "1st Invalid Read Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 06 FE 00 00 00 04 04 E7 68",
-    "2nd Invalid Read Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 05 FF 00 00 00 00 4E 5F",
     "Start Pass Through Response": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 00 1C 9B",
     "Turn On Attenna response": "56 69 56 4F 74 65 63 68 32 00 28 00 00 00 D6 6A",
 }
-RX_ORDER = ["Poll For Token MPS001 4 byte UID", "Poll For Token MPS001 4 byte UID-mindy", "Auth Sector Response", "Write Block Response", "Write in Block Response", "Read Block 0 Response", "Read Block 1 Response", "Read Block 2 Response", "Read Block 3 Response", "Read Block 4 Response", "Read Block 5 Response", "Read Block 6 Response", "1st Invalid Read Response", "2nd Invalid Read Response", "Start Pass Through Response", "Turn On Attenna response"]
 
-# =====================================================================
-#  Docklight -> NGAT helper functions (auto generated, do not edit)
-# =====================================================================
-class _EmptyT(object):
-    def __str__(self): return ""
-    def __repr__(self): return "Empty"
-    def __nonzero__(self): return False
-    def __bool__(self): return False
-    def __int__(self): return 0
-    def __float__(self): return 0.0
-EMPTY = _EmptyT()
+replies = []         # replies of the last command
+spent_ms = 0         # response time of the last command
+watch = Stopwatch.StartNew()
 
-def vb_isempty(x): return x is EMPTY
 
-def vb_num(x):
-    if x is EMPTY or x is None or x == "": return 0
-    if x is True: return -1
-    if x is False: return 0
-    if isinstance(x, (int, long, float)): return x
-    s = str(x).strip()
-    try:
-        if s.lower().startswith("&h"): return int(s[2:], 16)
-        if "." in s: return float(s)
-        return int(s)
-    except Exception:
-        return x
+def send(name):
+    # Send a command of the .txt file and keep its replies for wait()
+    global spent_ms
+    del replies[:]
+    start = watch.Elapsed.TotalMilliseconds
+    ok = DL.SendCommand(name)
+    spent_ms = watch.Elapsed.TotalMilliseconds - start
+    if ok:
+        read_replies()
+    else:
+        DL.SetWindowText("Orange", "[" + name + "] no response")
 
-def _isnum(x):
-    if isinstance(x, bool): return True
-    if isinstance(x, (int, long, float)): return True
-    return False
 
-def _cmpv(a, b):
-    if a is EMPTY: a = 0 if _isnum(b) else ""
-    if b is EMPTY: b = 0 if _isnum(a) else ""
-    if _isnum(a) and not _isnum(b):
-        try: b = float(str(b))
-        except Exception: a = str(a)
-    elif _isnum(b) and not _isnum(a):
-        try: a = float(str(a))
-        except Exception: b = str(b)
-    if a is True: a = -1
-    if b is True: b = -1
-    if a is False: a = 0
-    if b is False: b = 0
-    return a, b
+def wait(name, limit_ms, count=1):
+    # Check the replies of the last command: 1 = expected reply received, 0 = not.
+    # A reply that takes longer than limit_ms is a failure.
+    hits = [i for i, reply in enumerate(replies) if matches(reply, RX[name])]
+    first = hits[0] if hits else 0
+    if not DL.Check_RXResponse(first, RX[name], False) or len(hits) < count:
+        DL.SetWindowText("Orange", "[" + name + "] not received")
+        return 0
+    if spent_ms > limit_ms:
+        DL.SetWindowText("Red", "[%s] received in %d ms, limit %d ms => too slow" % (name, spent_ms, limit_ms))
+        return 0
+    DL.SetWindowText("Green", "[%s] received in %d ms (limit %d ms)" % (name, spent_ms, limit_ms))
+    return 1
 
-def vb_eq(a, b): a, b = _cmpv(a, b); return a == b
-def vb_ne(a, b): a, b = _cmpv(a, b); return a != b
-def vb_lt(a, b): a, b = _cmpv(a, b); return a < b
-def vb_gt(a, b): a, b = _cmpv(a, b); return a > b
-def vb_le(a, b): a, b = _cmpv(a, b); return a <= b
-def vb_ge(a, b): a, b = _cmpv(a, b); return a >= b
 
-def truthy(x):
-    if x is EMPTY or x is None: return False
-    if isinstance(x, basestring):
-        n = vb_num(x)
-        if isinstance(n, basestring): return len(n) > 0
-        return n != 0
-    return bool(x)
+def read_replies():
+    # Copy the replies of the last command from NGAT
+    for i in range(10):
+        try:
+            reply = str(DL.Get_RXResponse(i) or "")
+        except Exception:
+            break
+        if not reply.strip():
+            break
+        replies.append(" ".join(reply.upper().split()))
 
-def vb_and(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) and truthy(b)
-    try: return int(vb_num(a)) & int(vb_num(b))
-    except Exception: return truthy(a) and truthy(b)
 
-def vb_or(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) or truthy(b)
-    try: return int(vb_num(a)) | int(vb_num(b))
-    except Exception: return truthy(a) or truthy(b)
+def log(text):
+    DL.SetWindowText("Black", text)
 
-def vb_add(a, b):
-    if isinstance(a, basestring) and isinstance(b, basestring): return a + b
-    return vb_num(a) + vb_num(b)
 
-def vb_sub(a, b): return vb_num(a) - vb_num(b)
-
-def vb_str(x):
-    if x is True: return "True"
-    if x is False: return "False"
-    if isinstance(x, float) and x == int(x): return str(int(x))
-    return str(x)
-
-def cat(*a): return "".join(vb_str(x) for x in a)
-def vb_int(x): return int(vb_num(x))
-def vb_fix(x): return int(vb_num(x))
-def vb_float(x): return float(vb_num(x))
-def vb_asc(x): return ord(str(x)[0])
-def vb_len(x): return len(vb_str(x))
-def vb_left(s, n): return vb_str(s)[:int(vb_num(n))]
-def vb_right(s, n):
-    n = int(vb_num(n)); s = vb_str(s)
-    return s[-n:] if n > 0 else ""
-def vb_mid(s, st, n=None):
-    s = vb_str(s); st = int(vb_num(st)) - 1
-    return s[st:] if n is None else s[st:st + int(vb_num(n))]
-def vb_hex(x): return "%X" % int(vb_num(x))
-def vb_trim(x): return vb_str(x).strip()
-def vb_ltrim(x): return vb_str(x).lstrip()
-def vb_rtrim(x): return vb_str(x).rstrip()
-def vb_ucase(x): return vb_str(x).upper()
-def vb_lcase(x): return vb_str(x).lower()
-def vb_instr(a, b, c=None):
-    if c is None: return vb_str(a).find(vb_str(b)) + 1
-    return vb_str(b).find(vb_str(c), int(vb_num(a)) - 1) + 1
-def vb_replace(s, a, b): return vb_str(s).replace(vb_str(a), vb_str(b))
-def vb_split(s, d=" "): return vb_str(s).split(vb_str(d))
-def vb_join(a, d=" "): return vb_str(d).join(vb_str(x) for x in a)
-def vb_isnumeric(x): return not isinstance(vb_num(x), basestring)
-def vb_rnd(*a):
-    import random
-    return random.random()
-def vb_noop(*a): return None
-def vb_timer():
-    t = time.localtime()
-    return t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec + (time.time() % 1)
-def vb_array(*a): return list(a)
-def vb_ubound(a): return len(a) - 1
-def vb_lbound(a): return 0
-def vb_space(n): return " " * int(vb_num(n))
-def vb_now(): return time.strftime("%Y/%m/%d %H:%M:%S")
-def vb_sqr(x): return vb_num(x) ** 0.5
-def vb_strreverse(x): return vb_str(x)[::-1]
-def vb_dim(*n):
-    if not n: return []
-    if len(n) == 1: return [EMPTY] * (int(vb_num(n[0])) + 1)
-    return [vb_dim(*n[1:]) for i in range(int(vb_num(n[0])) + 1)]
-def vb_quit(*a): raise SystemExit()
-def vb_unsupported(txt):
-    warn("Docklight statement not converted: " + txt)
-    return 0
-
-# ---------------- log / dialogs ----------------
-def log(*a):
-    txt = "".join(vb_str(x) for x in a)
-    for ln in txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        if ln.strip():
-            DL.SetWindowText("Black", ln)
-
-def fail(msg):
+def fail(text):
     DL.fails = DL.fails + 1
-    DL.SetWindowText("Red", "***** FAIL ***** " + vb_str(msg))
+    DL.SetWindowText("Red", "***** FAIL ***** " + text)
 
-def warn(msg):
-    DL.warnings = DL.warnings + 1
-    DL.SetWindowText("Orange", "Warning: " + vb_str(msg))
-
-def pause(ms=0):
-    time.sleep(vb_num(ms) / 1000.0)
-
-def msgbox(text, flags=0, title=""):
-    flags = int(vb_num(flags)) & 7
-    text = vb_str(text)
-    r = DL.ShowMessageBox(vb_str(title), text, 0)
-    ok = (r == 1)
-    if flags == 0: return 1
-    if flags == 1: return 1 if ok else 2
-    if flags in (3, 4): return 6 if ok else 7
-    if flags == 5: return 4 if ok else 2
-    return 1 if ok else 2
 
 def inputbox(prompt, title="", default=""):
-    try:
-        import clr
-        clr.AddReference("Microsoft.VisualBasic")
-        from Microsoft.VisualBasic import Interaction
-        return Interaction.InputBox(vb_str(prompt), vb_str(title), vb_str(default), -1, -1)
-    except Exception as e:
-        warn("InputBox not available (" + str(e) + "), default value used: " + vb_str(default))
-        return default
+    # Ask the operator to type a value
+    import clr
+    clr.AddReference("Microsoft.VisualBasic")
+    from Microsoft.VisualBasic import Interaction
+    return Interaction.InputBox(prompt, title, default, -1, -1)
 
-def StepPrompt(txt):
-    log(txt)
-    msgbox(txt, 0, "Test Step")
 
-def MyDebug(txt):
-    log(txt, " = ", result)
-
-def ReverseResult(x):
-    global result
-    if vb_eq(x, 1): result = 0
-    elif vb_eq(x, 0): result = 1
-
-_step = [0]
-def PrintMyResult(x):
-    _step[0] = _step[0] + 1
-    if (not truthy(x)) or vb_ne(errCnt, 0):
-        fail("Result = FAILED (check point %d)" % _step[0])
+def PrintMyResult(result):
+    if result:
+        log("Result = PASSED")
     else:
-        log("Result = PASSED (check point %d)" % _step[0])
+        fail("Result = FAILED")
+
+
+def pause(ms):
+    time.sleep(ms / 1000.0)
+
 
 def summary():
-    if (0 < (DL.fails + DL.warnings)):
+    if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
-# ---------------- Docklight send / receive emulation ----------------
-_last = {"tid": None, "name": "", "rsp": [], "tx": [], "rxname": "", "rx": [], "ms": None}
 
-try:
-    import clr
-    from System.Diagnostics import Stopwatch as _SW
-    _sw = _SW.StartNew()
-    def _now_ms(): return _sw.Elapsed.TotalMilliseconds
-except Exception:
-    def _now_ms(): return time.time() * 1000.0
+def matches(reply, pattern):
+    # ?? = any byte
+    return re.search(pattern.replace("??", ".."), reply) is not None
 
-def _norm(name):
-    return " ".join(vb_str(name).split()).lower()
 
-def _find_seq(name):
-    name = vb_str(name)
-    if name in SEQ: return name
-    n = _norm(name)
-    for k in SEQ:
-        if _norm(k) == n: return k
-    return None
-
-def _find_rx(name):
-    name = vb_str(name)
-    if name in RX: return name
-    n = _norm(name)
-    for k in RX:
-        if _norm(k) == n: return k
-    return None
-
-def _param_bytes(param, fmt):
-    fmt = vb_str(fmt).upper() if fmt is not None else "A"
-    p = vb_str(param)
-    if fmt == "D":
-        return ["%02X" % (int(x) & 0xFF) for x in p.split()]
-    if fmt == "H":
-        return [x.upper().zfill(2) for x in p.split()]
-    return ["%02X" % ord(c) for c in p]
-
-def _resp_list():
-    out = []
-    for i in range(10):
-        try:
-            r = DL.Get_RXResponse(i)
-        except Exception:
-            break
-        if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
-    return out
-
-def _bytes(r):
-    h = "".join(vb_str(r).split())
-    return [h[i:i + 2] for i in range(0, len(h), 2)]
-
-def _match(resp, pat):
-    import re
-    rx = ""
-    for tk in pat.split():
-        if tk == "??": rx += "[0-9A-F]{2} ?"
-        elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
-        else: rx += re.escape(tk) + " ?"
-    return re.search(rx, resp + " ") is not None
-
-def send(name, param=None, fmt=None, tmo=None):
-    """DL.SendSequence replacement: runs the TID of the .txt file"""
-    key = None
-    if (name is None or vb_str(name).strip() == "") and param is not None:
-        key = "RAW " + " ".join(vb_str(param).upper().split())
-        if key not in SEQ: key = None
-    else:
-        key = _find_seq(name)
-    if key is None:
-        warn("Send sequence not found: [" + vb_str(name) + "]")
-        _last.update(tid=None, name=vb_str(name), rsp=[])
-        return False
-    tid, tmpl, frame = SEQ[key]
-    body = tmpl
-    if "??" in tmpl and key[:4] != "RAW ":
-        pb = _param_bytes(param, fmt) if param is not None else []
-        out = []
-        for b in tmpl.split():
-            if b == "??":
-                out.append(pb.pop(0) if pb else "00")
-            else:
-                out.append(b)
-        body = " ".join(out)
-    hdr = "56 69 56 4F 74 65 63 68 32 00".split()
-    bb = body.split()
-    ln = len(bb) - 2
-    _last["tx"] = hdr + bb[:2] + ["%02X" % (ln >> 8), "%02X" % (ln & 0xFF)] + bb[2:] + ["00", "00"]
-    _last["txname"] = key
-    if "DL_OnSend" in globals():
-        try: DL_OnSend()
-        except Exception as e: warn("DL_OnSend: " + str(e))
-    t0 = _now_ms()
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
-        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
-    else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
-    ms = _now_ms() - t0
-    rsp = _resp_list()
-    if not ok:
-        # no response: do not use the reply of the previous command (still in the RX slots)
-        DL.SetWindowText("Orange", "[" + key + "] no response")
-        rsp = []
-    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
-    if "DL_OnReceive" in globals():
-        for r in rsp:
-            nm = ""
-            for k in RX_ORDER:
-                if _match(r, RX[k]):
-                    nm = k
-                    break
-            if nm:
-                _last["rxname"] = nm
-                _last["rx"] = _bytes(r)
-                try: DL_OnReceive()
-                except Exception as e: warn("DL_OnReceive: " + str(e))
-    return ok
-
-def wait(name, count=1, tmo=None):
-    """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
-    key = _find_rx(name)
-    if key is None:
-        warn("Receive sequence not found: [" + vb_str(name) + "]")
-        return 0
-    pat = RX[key]
-    if _last["tid"] is None:
-        DL.SetWindowText("Orange", "No command sent before waiting for [" + key + "]")
-        return 0
-    rsp = _last["rsp"]
-    hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
-    idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
-    if ok and len(hit) >= int(vb_num(count)):
-        ms = _last.get("ms")
-        if tmo is not None and ms is not None:
-            lim = vb_num(tmo)
-            if ms > lim:
-                DL.SetWindowText("Red", "[" + key + "] received in %d ms, limit %d ms => too slow" % (int(ms), int(lim)))
-                return 0
-            DL.SetWindowText("Green", "[" + key + "] received in %d ms (limit %d ms)" % (int(ms), int(lim)))
-            return 1
-        DL.SetWindowText("Green", "[" + key + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + key + "] not received")
-    return 0
-
-def reset(*a):
-    return None
-
-def rx_peek(pos, fmt=None):
-    b = _last.get("rx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-
-def rx_name(): return _last.get("rxname", "")
-def rx_data(fmt=None): return " ".join(_last.get("rx", []))
-def tx_peek(pos, fmt=None):
-    b = _last.get("tx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-def tx_name(): return _last.get("txname", "")
-def tx_data(fmt=None): return " ".join(_last.get("tx", []))
-def rx_count(*a): return len(_last.get("rsp", []))
-
-def ask_reader_type():
-    if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
-        return "NEO2"
-    if DL.ShowMessageBox("", "Is this GR reader?\r\nYes = GR, No = NEO1", 0) == 1:
-        return "GR"
-    return "NEO1"
-
-# =====================================================================
-#  Converted from PCD003.pts
-# =====================================================================
 result = 1
-errCnt = 0
-Prompting = ["OFF", "ON"]
-authn = 1
-authnMsg = ""
-ProjectName = "PCD003"
-cardowner = EMPTY
-prompt1 = EMPTY
+cardowner = ""
+prompt1 = ""
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: PCD003")
-try:
+result = 1
+cardowner = inputbox("Which card do u want to test?\r\n1) UID = D3 AC 5A E3\r\n2) UID = 7E BD BA E5", "0")
+send("Raw 2C 01 00")
+pause(500)
+
+if result:
+    prompt1 = "%sPlace MPS001 Card onto reader. When Ready Click OK" % prompt1
+    DL.ShowMessageBox("PAL Tests", prompt1, 0)
     result = 1
-    cardowner = inputbox(cat("Which card do u want to test?", "\r\n", "1) UID = D3 AC 5A E3", "\r\n", "2) UID = 7E BD BA E5"), 0)
-    send("", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38", "H")
-    pause(500)
-    if vb_ne(result, 0):
-        prompt1 = cat(prompt1, "Place MPS001 Card onto reader. When Ready Click OK")
-        result = msgbox(prompt1, 0, "PAL Tests")
-    if vb_ne(result, 0):
-        pause(400)
-        reset()
-        log("--- Start PT Mode")
-        send("Start PT Mode", tmo=10000)
-        result = wait("Start Pass Through Response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(400)
-        reset()
-        log("---Turn On Antenna")
-        send("Turn On Antenna", tmo=10000)
-        result = wait("Turn On Attenna response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(400)
-        reset()
-        log("---Poll For Token")
-        send("Poll For Token", tmo=10000)
-        if vb_eq(cardowner, 1):
-            result = wait("Poll For Token MPS001 4 byte UID", 1, 10000)
-        if vb_eq(cardowner, 2):
-            result = wait("Poll For Token MPS001 4 byte UID-mindy", 1, 10000)
-    if vb_ne(result, 0):
-        pause(400)
-        reset()
-        log("--- PCD Load Key 0F0F0F0F")
-        send("PCD Load Key 0F0F0F0F", tmo=10000)
-        result = wait("Auth Sector Response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(400)
-        reset()
-        log("--- PCD Auth Sector 1 - add card snr")
-        if vb_eq(cardowner, 1):
-            send("PCD Auth Sector 1 - add card snr", tmo=10000)
-        if vb_eq(cardowner, 2):
-            send("PCD Auth Sector 1 - add card snr-mindy", tmo=10000)
-        result = wait("Auth Sector Response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(400)
-        reset()
-        log("--- PCD Write Block 6")
-        send("PCD Write Block 6", tmo=10000)
-        result = wait("Write Block Response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(400)
-        reset()
-        log("--- PCD Write Data - 55's")
-        send("PCD Write Data - 55's", tmo=10000)
-        result = wait("Write in Block Response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(400)
-        reset()
-        log("--- PCD Read Block 6")
-        send("PCD Read Block 6", tmo=10000)
-        result = wait("Read Block 6 Response", 1, 10000)
-    send("", "56 69 56 4F 74 65 63 68 32 00 2C 01 00 01 00 0D 38", "H")
-    pause(500)
-    log("\r\n")
-    PrintMyResult(result)
-except SystemExit:
-    pass
+
+if result:
+    pause(400)
+    log("--- Start PT Mode")
+    send("Start PT Mode")
+    result = wait("Start Pass Through Response", 10000)
+
+if result:
+    pause(400)
+    log("---Turn On Antenna")
+    send("Turn On Antenna")
+    result = wait("Turn On Attenna response", 10000)
+
+if result:
+    pause(400)
+    log("---Poll For Token")
+    send("Poll For Token")
+
+    if cardowner == "1":
+        result = wait("Poll For Token MPS001 4 byte UID", 10000)
+
+    if cardowner == "2":
+        result = wait("Poll For Token MPS001 4 byte UID-mindy", 10000)
+
+if result:
+    pause(400)
+    log("--- PCD Load Key 0F0F0F0F")
+    send("PCD Load Key 0F0F0F0F")
+    result = wait("Auth Sector Response", 10000)
+
+if result:
+    pause(400)
+    log("--- PCD Auth Sector 1 - add card snr")
+
+    if cardowner == "1":
+        send("PCD Auth Sector 1 - add card snr")
+
+    if cardowner == "2":
+        send("PCD Auth Sector 1 - add card snr-mindy")
+    result = wait("Auth Sector Response", 10000)
+
+if result:
+    pause(400)
+    log("--- PCD Write Block 6")
+    send("PCD Write Block 6")
+    result = wait("Write Block Response", 10000)
+
+if result:
+    pause(400)
+    log("--- PCD Write Data - 55's")
+    send("PCD Write Data - 55's")
+    result = wait("Write in Block Response", 10000)
+
+if result:
+    pause(400)
+    log("--- PCD Read Block 6")
+    send("PCD Read Block 6")
+    result = wait("Read Block 6 Response", 10000)
+send("Raw 2C 01 00")
+pause(500)
+PrintMyResult(result)
 summary()

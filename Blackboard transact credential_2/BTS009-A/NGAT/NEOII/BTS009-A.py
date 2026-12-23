@@ -10,9 +10,18 @@ MacKey='0123456789abcdeffedcba9876543210'
 PAN=''
 strKey = '0123456789ABCDEFFEDCBA9876543210'
 
-# Get Data Encryption (C7-37)
+# Get Data Encryption (C7-37); if it is 00 (off), enable it with C7-36 = 03 and read it again
 if (Result):
 	RetOfStep = DL.SendCommand('Get Data Encryption (C7-37)')
+	if (RetOfStep) and DL.Check_RXResponse("C7 00 00 01 00"):
+		DL.SetWindowText("Orange", "C7-37 = 00 (data encryption off): set it to 03 with C7-36")
+		DL.SendCommand('Data Encrypt Enable (ALL)')
+		if DL.Check_RXResponse("C7 00 00 00"):
+			time.sleep(0.5)
+			DL.SendCommand('Get Data Encryption (C7-37)')
+		else:
+			DL.SetWindowText("red", "Data Encrypt Enable (C7-36 = 03): C7 00 00 00 not received")
+			Result = False
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 01 03")
 		if Result != True:

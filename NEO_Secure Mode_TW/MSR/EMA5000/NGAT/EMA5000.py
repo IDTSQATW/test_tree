@@ -4,6 +4,7 @@ import sys
 import time
 RetOfStep = True
 Result= True
+CardsChecked = []
 
 Key='0123456789abcdeffedcba9876543210'
 MacKey=''
@@ -83,6 +84,10 @@ if (Result):
 		Result = DL.Check_RXResponse("C7 00 00 06 01 02 00 00 00 00")
 		if Result == False:
 			DL.SetWindowText("red", "Please load AES key first.....")
+	if not (RetOfStep and Result):
+		Result = False
+		DL.fails=DL.fails+1
+		DL.SetWindowText("red", "Get DUKPT DEK Attribution based on KeySlot (C7-A3): FAIL (expected C7 00 00 06 01 02 00 00 00 00)")
 		
 # MSR test
 if (Result):
@@ -96,6 +101,7 @@ if (Result):
 			if CardData!=None and CardData!='':
 				objectMSR = DL.ParseCardData(CardData, strKey)
 				if objectMSR!=None:
+					CardsChecked.append("1")
 					DL.SetWindowText("blue", "Track 1:")
 					Track1_CardData = DL.Get_TrackN_CardData(1)
 					DL.SetWindowText("blue", "Track 2:")
@@ -132,21 +138,38 @@ if (Result):
 									
 					if DL.Check_StringAB(TR1maskdata, Track1_CardData) == False:
 						DL.SetWindowText("red", "TR1 maskdata: FAIL")
+						DL.fails=DL.fails+1
 
 					if DL.Check_StringAB(TR2maskdata, Track2_CardData) == False:
 						DL.SetWindowText("red", "TR2 maskdata: FAIL")
+						DL.fails=DL.fails+1
 						
 					if DL.Check_StringAB(TR3maskdata, Track3_CardData) == False:
 						DL.SetWindowText("red", "TR3 maskdata: FAIL")	
+						DL.fails=DL.fails+1
 			
 					if len(TRK1)> 0:
 						if  DL.Check_StringAB(TR1plaintextdata, TRK1DecryptData) == False:
 							DL.SetWindowText("red", "TR1 plaintextdata: FAIL")
+							DL.fails=DL.fails+1
 					
 					if len(TRK2)> 0:
 						if  DL.Check_StringAB(TR2plaintextdata, TRK2DecryptData) == False:
 							DL.SetWindowText("red", "TR2 plaintextdata: FAIL")
+							DL.fails=DL.fails+1
 					
 					if len(TRK3)> 0:					
 						if  DL.Check_StringAB(TR3plaintextdata, TRK3DecryptData) == False:
 							DL.SetWindowText("red", "TR3 plaintextdata: FAIL")
+							DL.fails=DL.fails+1
+
+# Every card must be read and checked, or the test must not end as PASS
+CardsExpected = 1
+if len(CardsChecked) < CardsExpected:
+	DL.fails=DL.fails+1
+	DL.SetWindowText("red", "Only " + str(len(CardsChecked)) + " of " + str(CardsExpected) + " card test(s) checked: FAIL")
+
+if(0 < (DL.fails + DL.warnings)):
+	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))
+else:
+	DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0" )

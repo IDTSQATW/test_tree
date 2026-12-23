@@ -151,7 +151,7 @@ if readertype == 1:
     RetOfStep = DL.SendCommand('Reset to default')
     if (RetOfStep):
         DL.Check_RXResponse("04 00 00 00")
-        time.sleep(1)
+        time.sleep(2)
         
     # Set DFec60, mask/ truncate mode selection = default
     RetOfStep = DL.SendCommand('Set DFec60, mask/ truncate mode selection = default')

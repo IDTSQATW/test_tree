@@ -1,79 +1,11 @@
-import sys
+# applepay2: converted from applepay2.pts
+import re
 import time
+
 RetOfStep = True
-Result= True
+Result = True
 
-Key='0123456789abcdeffedcba9876543210'
-MacKey='0123456789abcdeffedcba9876543210'
-PAN=''
-strKey = '0123456789ABCDEFFEDCBA9876543210'
-
-MIN_TIMEOUT = 1000
-# Docklight send sequences:  name -> (TID in applepay2.txt, command body, original frame)
-SEQ = {
-    "Get FW ver (29-00)": ("Get FW ver (29-00)", "29 00", "56 69 56 4F 74 65 63 68 32 00 29 00 00 00 DE A0"),
-    "ACT - VAS Only": ("ACT - VAS Only", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 29 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 01 CF 40"),
-    "ACT - VAS Only (Liteon)": ("ACT - VAS Only (Liteon)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2E 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 01 CF 40"),
-    "ACT - VAS Only (NEO2)": ("ACT - VAS Only (NEO2)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2A 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 01 00 00"),
-    "ACT - Pay Only": ("ACT - Pay Only", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 29 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 01 AC 05"),
-    "ACT - Pay Only (Liteon)": ("ACT - Pay Only (Liteon)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2E 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 01 AC 05"),
-    "ACT - Pay Only (NEO2)": ("ACT - Pay Only (NEO2)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2A 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF EE 01 01 01 00 00"),
-    "ACT - VAS OR Pay": ("ACT - VAS OR Pay", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 29 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 01 09 CA"),
-    "ACT - VAS OR Pay (Liteon)": ("ACT - VAS OR Pay (Liteon)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2E 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 01 09 CA"),
-    "ACT - VAS OR Pay (NEO2)": ("ACT - VAS OR Pay (NEO2)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2A 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF EE 01 01 01 00 00"),
-    "ACT - VAS AND Pay": ("ACT - VAS AND Pay", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 29 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01 6A 8F"),
-    "ACT - VAS AND Pay (Liteon)": ("ACT - VAS AND Pay (Liteon)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2E 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01 6A 8F"),
-    "ACT - VAS AND Pay (NEO2)": ("ACT - VAS AND Pay (NEO2)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2A 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF EE 01 01 01 00 00"),
-    "ACT - VAS URL Only Protocol": ("ACT - VAS URL Only Protocol", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 00", "56 69 56 4F 74 65 63 68 32 00 02 01 00 29 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 00 EE 50"),
-    "ACT - VAS URL Only Protocol (Liteon)": ("ACT - VAS URL Only Protocol (Liteon)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 00", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2E 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 00 EE 50"),
-    "ACT - VAS URL Only Protocol (NEO2)": ("ACT - VAS URL Only Protocol (NEO2)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 00", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2A 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 00 00 00"),
-    "ACT - VAS Only - Beeps & Silent CommErr": ("ACT - VAS Only - Beeps & Silent CommErr", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 07", "56 69 56 4F 74 65 63 68 32 00 02 01 00 29 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 07 09 20"),
-    "ACT - VAS Only - Beeps & Silent CommErr (Liteon)": ("ACT - VAS Only - Beeps & Silent CommErr (Liteon)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 07", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2E 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 07 09 20"),
-    "ACT - VAS Only - Beeps & Silent CommErr (NEO2)": ("ACT - VAS Only - Beeps & Silent CommErr (NEO2)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 07", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2A 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 07 00 00"),
-    "ACT - VAS OR Pay - Beeps & Silent CommErr": ("ACT - VAS OR Pay - Beeps & Silent CommErr", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 03", "56 69 56 4F 74 65 63 68 32 00 02 01 00 29 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 03 EA 4B"),
-    "ACT - VAS OR Pay - Beeps & Silent CommErr (Liteon)": ("ACT - VAS OR Pay - Beeps & Silent CommErr (Liteon)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 03", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2E 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 03 EA 4B"),
-    "ACT - VAS OR Pay - Beeps & Silent CommErr (NEO2)": ("ACT - VAS OR Pay - Beeps & Silent CommErr (NEO2)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF EE 01 01 03", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2A 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF EE 01 01 03 00 00"),
-    "ACT - Pay Only -  Beeps & Silent CommErr": ("ACT - Pay Only - Beeps & Silent CommErr", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 07", "56 69 56 4F 74 65 63 68 32 00 02 01 00 29 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 07 65 6A"),
-    "ACT - Pay Only -  Beeps & Silent CommErr (Liteon)": ("ACT - Pay Only - Beeps & Silent CommErr (Liteon)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 07", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2E 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 07 65 6A"),
-    "ACT - Pay Only -  Beeps & Silent CommErr (NEO2)": ("ACT - Pay Only - Beeps & Silent CommErr (NEO2)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF EE 01 01 07", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2A 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF EE 01 01 07 00 00"),
-    "ACT - VAS AND Pay - Beeps & Silent CommErr": ("ACT - VAS AND Pay - Beeps & Silent CommErr", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 07", "56 69 56 4F 74 65 63 68 32 00 02 01 00 29 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 07 EF AC"),
-    "ACT - VAS AND Pay - Beeps & Silent CommErr (Liteon)": ("ACT - VAS AND Pay - Beeps & Silent CommErr (Liteon)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 07", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2E 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 07 EF AC"),
-    "ACT - VAS AND Pay - Beeps & Silent CommErr (NEO2)": ("ACT - VAS AND Pay - Beeps & Silent CommErr (NEO2)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF EE 01 01 07", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2A 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF EE 01 01 07 00 00"),
-    "ACT - VAS Only URL Protocol -  Beeps & Silent CommErr": ("ACT - VAS Only URL Protocol - Beeps & Silent CommErr", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 06", "56 69 56 4F 74 65 63 68 32 00 02 01 00 29 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 06 30 28"),
-    "ACT - VAS Only URL Protocol -  Beeps & Silent CommErr (Liteon)": ("ACT - VAS Only URL Protocol - Beeps & Silent CommErr (Liteon)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 06", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2E 30 9F 02 06 00 00 00 00 00 01 9C 01 00 DF EC 40 01 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 06 30 28"),
-    "ACT - VAS Only URL Protocol -  Beeps & Silent CommErr (NEO2)": ("ACT - VAS Only URL Protocol - Beeps & Silent CommErr (NEO2)", "02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 06", "56 69 56 4F 74 65 63 68 32 00 02 01 00 2A 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 06 00 00"),
-    "Set Merchant 1 - Blank": ("Set Merchant 1 - Blank", "04 11 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 4D EC"),
-    "Set Merchant 2 - Blank": ("Set Merchant 2 - Blank", "04 11 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 6B 09"),
-    "Set Merchant 3 - Blank": ("Set Merchant 3 - Blank", "04 11 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 96 A5"),
-    "Set Merchant 4 - Blank": ("Set Merchant 4 - Blank", "04 11 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 06 D3"),
-    "Set Merchant 5 - Blank": ("Set Merchant 5 - Blank", "04 11 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FB 7F"),
-    "Set Merchant 6 - Blank": ("Set Merchant 6 - Blank", "04 11 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 DD 9A"),
-    "Set Merchant 1 - pass.com.apple.wallet.vas.prodtest": ("Set Merchant 1 - pass.com.apple.wallet.vas.prodtest", "04 11 01 01 3C C7 0E D8 9A 9D 43 54 BE 98 30 AB 58 D8 9C 6F E7 E6 2B AC A9 39 D2 A6 85 1D FC 60 2E A7 98 F7 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 01 01 3C C7 0E D8 9A 9D 43 54 BE 98 30 AB 58 D8 9C 6F E7 E6 2B AC A9 39 D2 A6 85 1D FC 60 2E A7 98 F7 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 25 B1"),
-    "Set Merchant 1 - pass.com.apple.wallet.vas.prodtest w/URL": ("Set Merchant 1 - pass.com.apple.wallet.vas.prodtest w/URL", "04 11 01 01 3C C7 0E D8 9A 9D 43 54 BE 98 30 AB 58 D8 9C 6F E7 E6 2B AC A9 39 D2 A6 85 1D FC 60 2E A7 98 F7 16 77 77 77 2E 69 64 74 65 63 68 70 72 6F 64 75 63 74 73 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 01 01 3C C7 0E D8 9A 9D 43 54 BE 98 30 AB 58 D8 9C 6F E7 E6 2B AC A9 39 D2 A6 85 1D FC 60 2E A7 98 F7 16 77 77 77 2E 69 64 74 65 63 68 70 72 6F 64 75 63 74 73 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 91 0C"),
-    "Set Merchant 2 - pass.com.apple.test1_Hello_My_Name_Is": ("Set Merchant 2 - pass.com.apple.test1_Hello_My_Name_Is", "04 11 02 01 15 33 EE 11 6D 43 0B 88 C4 5A CE 01 D3 D0 D9 71 6B F5 DB AF 04 7C B3 C1 97 70 23 15 42 57 7F E5 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 02 01 15 33 EE 11 6D 43 0B 88 C4 5A CE 01 D3 D0 D9 71 6B F5 DB AF 04 7C B3 C1 97 70 23 15 42 57 7F E5 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 E1 9C"),
-    "Set Merchant 3 - pass.com.apple.wallet.vas.test_Starbucks": ("Set Merchant 3 - pass.com.apple.wallet.vas.test_Starbucks", "04 11 03 01 3D F3 E8 AF 26 98 2A 42 79 72 88 66 4D 56 42 AB 48 C8 0F 99 91 90 A5 1B E0 97 C1 CF 86 E4 CF DF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 03 01 3D F3 E8 AF 26 98 2A 42 79 72 88 66 4D 56 42 AB 48 C8 0F 99 91 90 A5 1B E0 97 C1 CF 86 E4 CF DF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 06 00"),
-    "Set Merchant 3 - pass.com.apple.wallet.vas.test Starbucks w/URL": ("Set Merchant 3 - pass.com.apple.wallet.vas.test Starbucks w/URL", "04 11 03 01 3D F3 E8 AF 26 98 2A 42 79 72 88 66 4D 56 42 AB 48 C8 0F 99 91 90 A5 1B E0 97 C1 CF 86 E4 CF DF 11 77 77 77 2E 73 74 61 72 62 75 63 6B 73 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 03 01 3D F3 E8 AF 26 98 2A 42 79 72 88 66 4D 56 42 AB 48 C8 0F 99 91 90 A5 1B E0 97 C1 CF 86 E4 CF DF 11 77 77 77 2E 73 74 61 72 62 75 63 6B 73 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 C5 EF"),
-    "Set Merchant 4 - pass.com.apple.wallet.dev_Panera": ("Set Merchant 4 - pass.com.apple.wallet.dev_Panera", "04 11 04 01 06 41 3B 95 7A 52 59 98 3B 60 8C FC 89 CF B1 DA B9 0C E7 05 AD 8E FF 78 E9 DE 12 2C CF 8D 2C BF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 04 01 06 41 3B 95 7A 52 59 98 3B 60 8C FC 89 CF B1 DA B9 0C E7 05 AD 8E FF 78 E9 DE 12 2C CF 8D 2C BF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 E7 6F"),
-    "Set Merchant 4 - pass.com.apple.wallet.panera w/URL": ("Set Merchant 4 - pass.com.apple.wallet.panera w/URL", "04 11 04 01 06 41 3B 95 7A 52 59 98 3B 60 8C FC 89 CF B1 DA B9 0C E7 05 AD 8E FF 78 E9 DE 12 2C CF 8D 2C BF 0E 77 77 77 2E 70 61 6E 65 72 61 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 04 01 06 41 3B 95 7A 52 59 98 3B 60 8C FC 89 CF B1 DA B9 0C E7 05 AD 8E FF 78 E9 DE 12 2C CF 8D 2C BF 0E 77 77 77 2E 70 61 6E 65 72 61 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 BD 5C"),
-    "Set Merchant 5 - pass.com.coke.mycokerewards.test1": ("Set Merchant 5 - pass.com.coke.mycokerewards.test1", "04 11 05 01 8C 8D B0 87 07 5C 9F 87 79 F6 14 E9 F6 1E 98 74 F3 8A BF BA 0E BB F5 74 3F 46 59 A7 70 DB 40 AF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 05 01 8C 8D B0 87 07 5C 9F 87 79 F6 14 E9 F6 1E 98 74 F3 8A BF BA 0E BB F5 74 3F 46 59 A7 70 DB 40 AF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 73 AC"),
-    "Set Merchant 5 - pass.com.coke.mycokerewards.test1 w/URL": ("Set Merchant 5 - pass.com.coke.mycokerewards.test1 w/URL", "04 11 05 01 8C 8D B0 87 07 5C 9F 87 79 F6 14 E9 F6 1E 98 74 F3 8A BF BA 0E BB F5 74 3F 46 59 A7 70 DB 40 AF 0C 77 77 77 2E 63 6F 6B 65 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 05 01 8C 8D B0 87 07 5C 9F 87 79 F6 14 E9 F6 1E 98 74 F3 8A BF BA 0E BB F5 74 3F 46 59 A7 70 DB 40 AF 0C 77 77 77 2E 63 6F 6B 65 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 F1 0C"),
-    "Set Merchant 6 - pass.com.apple.wallet.vas.prodtest": ("Set Merchant 6 - pass.com.apple.wallet.vas.prodtest", "04 11 06 01 3C C7 0E D8 9A 9D 43 54 BE 98 30 AB 58 D8 9C 6F E7 E6 2B AC A9 39 D2 A6 85 1D FC 60 2E A7 98 F7 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "56 69 56 4F 74 65 63 68 32 00 04 11 00 63 06 01 3C C7 0E D8 9A 9D 43 54 BE 98 30 AB 58 D8 9C 6F E7 E6 2B AC A9 39 D2 A6 85 1D FC 60 2E A7 98 F7 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 B5 C7"),
-    "Get Merchant 1 ": ("Get Merchant 1", "03 11 01", "56 69 56 4F 74 65 63 68 32 00 03 11 00 01 01 F3 6B"),
-    "Get Merchant 2 ": ("Get Merchant 2", "03 11 02", "56 69 56 4F 74 65 63 68 32 00 03 11 00 01 02 90 5B"),
-    "Get Merchant 3 ": ("Get Merchant 3", "03 11 03", "56 69 56 4F 74 65 63 68 32 00 03 11 00 01 03 B1 4B"),
-    "Get Merchant 4 ": ("Get Merchant 4", "03 11 04", "56 69 56 4F 74 65 63 68 32 00 03 11 00 01 04 56 3B"),
-    "Get Merchant 5 ": ("Get Merchant 5", "03 11 05", "56 69 56 4F 74 65 63 68 32 00 03 11 00 01 05 77 2B"),
-    "Get Merchant 6 ": ("Get Merchant 6", "03 11 06", "56 69 56 4F 74 65 63 68 32 00 03 11 00 01 06 14 1B"),
-    "Set Poll Mode - Auto Poll": ("Set Poll Mode - Auto Poll", "01 01 00", "56 69 56 4F 74 65 63 68 32 00 01 01 00 01 00 F6 24"),
-    "Set Poll Mode - Poll On Demand": ("Set Poll Mode - Poll On Demand", "01 01 01", "56 69 56 4F 74 65 63 68 32 00 01 01 00 01 01 D7 34"),
-    "Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY": ("Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY", "02 01 0A 9F 02 06 00 00 00 00 15 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 03 FF EE 01 33 DF 50 04 17 02 01 00 DF 47 29 DF 31 04 99 99 99 99 DF 32 04 88 77 66 55 DF 41 05 70 02 00 00 01 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 00 DF 33 01 80", "56 69 56 4F 74 65 63 68 32 00 02 01 00 5D 0A 9F 02 06 00 00 00 00 15 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 03 FF EE 01 33 DF 50 04 17 02 01 00 DF 47 29 DF 31 04 99 99 99 99 DF 32 04 88 77 66 55 DF 41 05 70 02 00 00 01 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 00 DF 33 01 80 F6 A8"),
-    "Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS": ("Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS", "02 01 0A 9F 02 06 00 00 00 00 15 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 03 FF EE 01 33 DF 50 04 17 02 01 00 DF 47 29 DF 31 04 99 99 99 99 DF 32 04 88 77 66 55 DF 54 05 12 63 19 70 11 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 00 DF 33 01 20", "56 69 56 4F 74 65 63 68 32 00 02 01 00 5D 0A 9F 02 06 00 00 00 00 15 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 03 FF EE 01 33 DF 50 04 17 02 01 00 DF 47 29 DF 31 04 99 99 99 99 DF 32 04 88 77 66 55 DF 54 05 12 63 19 70 11 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 00 DF 33 01 20 5F 23"),
-    "Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS": ("Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS", "02 01 0A 9F 02 06 00 00 00 00 15 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 01 FF EE 01 5B DF 50 04 17 02 01 00 DF 47 51 DF 31 08 99 99 99 99 88 88 88 88 DF 32 20 30 31 32 33 34 35 36 37 38 39 41 42 43 44 45 46 46 45 44 43 42 41 39 38 37 36 35 34 33 32 31 30 DF 41 05 70 02 00 00 01 DF 54 05 12 63 19 70 11 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 20 DF 33 01 A0", "56 69 56 4F 74 65 63 68 32 00 02 01 00 85 0A 9F 02 06 00 00 00 00 15 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 01 FF EE 01 5B DF 50 04 17 02 01 00 DF 47 51 DF 31 08 99 99 99 99 88 88 88 88 DF 32 20 30 31 32 33 34 35 36 37 38 39 41 42 43 44 45 46 46 45 44 43 42 41 39 38 37 36 35 34 33 32 31 30 DF 41 05 70 02 00 00 01 DF 54 05 12 63 19 70 11 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 20 DF 33 01 A0 2B 3A"),
-    "Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS": ("Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS", "02 01 0A 9F 02 06 00 00 00 00 15 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01 FF EE 01 5B DF 50 04 17 05 00 01 DF 47 51 DF 31 08 99 99 99 99 88 88 88 88 DF 32 20 30 31 32 33 34 35 36 37 38 39 41 42 43 44 45 46 46 45 44 43 42 41 39 38 37 36 35 34 33 32 31 30 DF 41 05 70 02 00 00 01 DF 54 05 12 63 19 70 11 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 20 DF 33 01 A8", "56 69 56 4F 74 65 63 68 32 00 02 01 00 85 0A 9F 02 06 00 00 00 00 15 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01 FF EE 01 5B DF 50 04 17 05 00 01 DF 47 51 DF 31 08 99 99 99 99 88 88 88 88 DF 32 20 30 31 32 33 34 35 36 37 38 39 41 42 43 44 45 46 46 45 44 43 42 41 39 38 37 36 35 34 33 32 31 30 DF 41 05 70 02 00 00 01 DF 54 05 12 63 19 70 11 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 20 DF 33 01 A8 69 5D"),
-    "ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS": ("ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS", "02 01 0A 9F 02 06 00 00 00 00 00 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 00 FF EE 01 5B DF 50 04 17 03 01 00 DF 47 51 DF 31 08 99 99 99 99 88 88 88 88 DF 32 20 30 31 32 33 34 35 36 37 38 39 41 42 43 44 45 46 46 45 44 43 42 41 39 38 37 36 35 34 33 32 31 30 DF 41 05 70 02 00 00 01 DF 54 05 12 63 19 70 11 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 20 DF 33 01 A8", "56 69 56 4F 74 65 63 68 32 00 02 01 00 85 0A 9F 02 06 00 00 00 00 00 01 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 00 FF EE 01 5B DF 50 04 17 03 01 00 DF 47 51 DF 31 08 99 99 99 99 88 88 88 88 DF 32 20 30 31 32 33 34 35 36 37 38 39 41 42 43 44 45 46 46 45 44 43 42 41 39 38 37 36 35 34 33 32 31 30 DF 41 05 70 02 00 00 01 DF 54 05 12 63 19 70 11 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 20 DF 33 01 A8 D6 02"),
-    "RAW 56 69 56 4F 74 65 63 68 32 00 01 01 00 01 01 D7 34": ("Raw 01 01 01", "01 01 01", "56 69 56 4F 74 65 63 68 32 00 01 01 00 01 01 D7 34"),
-}
-# Docklight receive sequences: name -> expected response ("??" = any byte, "**" = optional byte)
+# Expected replies (?? = any byte, ** = optional byte)
 RX = {
     "VP3300_EXT": "56 50 33 33 30 30 20 45 58 54 20 4E 45 4F 20 76 31 2E",
     "VP3300_liteon": "56 69 56 4F 74 65 63 68 32 00 29 00 00 1A 56 50 33 33 30 30 20 55 53 42 20 4E 45 4F 20 76 31 2E ?? ?? 2E ?? ?? ?? 2E 35",
@@ -112,371 +44,81 @@ RX = {
     "Android Act-Test10  response": "56 69 56 4F 74 65 63 68 32 00 02 23 01 D9 00 00 00 82 02 00 00 95 05 00 00 00 00 00 9A 03 ?? ?? ?? 9C 01 00 5F 2A 02 08 40 9F 02 06 00 00 00 00 15 00 9F 03 06 00 00 00 00 00 00 9F 06 07 A0 00 00 00 04 10 10 9F 09 02 00 02 9F 1A 02 08 40 9F 1E 08 30 30 30 30 30 30 30 30 9F 21 03 ?? ?? ?? 9F 33 03 00 00 E8 9F 34 03 00 00 00 9F 35 01 ?? 9F 36 02 ?? ?? 9F 37 04 ?? ?? ?? ?? 9F 39 01 91 9F 53 01 ?? DF 81 29 08 30 F0 F0 00 30 F0 FF 00 FF 81 06 31 DF 81 2A 18 33 33 30 30 30 33 33 33 30 30 30 32 32 32 32 32 30 30 30 31 31 31 31 30 DF 81 2B 07 90 00 99 00 00 00 0F DF 81 15 06 00 00 00 00 00 FF FF 81 05 74 50 0A 4D 61 73 74 65 72 43 61 72 64 84 07 A0 00 00 00 04 10 10 9F 11 01 01 9F 6D 02 00 01 56 3E 42 35 34 31 33 31 32 33 34 35 36 37 38 34 38 30 30 5E 53 55 50 50 4C 49 45 44 2F 4E 4F 54 5E 30 39 30 36 31 30 31 33 33 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 9F 6B 13 54 13 12 34 56 78 48 00 D0 90 61 01 90 00 99 ?? ?? ?? ?? FF EE 01 2F DF 30 01 00 DF 31 18 33 33 30 30 30 33 33 33 30 30 30 32 32 32 32 32 30 30 30 31 31 31 31 30 DF 32 0D 39 30 30 30 39 39 30 30 30 30 30 30 30 FF EE 06 82 00 07 DF 02 04 82 ?? ?? 02 FF EE 03 61 DF 49 5E 00 00 00 00 90 00 DF 21 09 00 11 22 33 44 55 66 77 88 DF 51 07 11 22 33 44 55 66 01 DF 53 05 01 90 30 51 24 DF 41 07 58 68 50 05 86 85 00 DF 43 06 01 70 02 00 00 01 DF 41 09 51 02 03 04 05 06 07 08 09 DF 43 06 01 70 02 00 00 02 DF 51 07 11 22 33 44 55 66 02 DF 53 05 01 90 30 51 25 DF EE 26 01 11",
     "Android Act-Test11  response": "56 69 56 4F 74 65 63 68 32 00 02 23 01 E4 00 00 00 82 02 00 00 95 05 00 00 00 00 00 9A 03 ?? ?? ?? 9C 01 00 5F 2A 02 08 40 9F 02 06 00 00 00 00 00 01 9F 03 06 00 00 00 00 00 00 9F 06 07 A0 00 00 00 04 10 10 9F 09 02 00 02 9F 1A 02 08 40 9F 1E 08 30 30 30 30 30 30 30 30 9F 21 03 ?? ?? ?? 9F 33 03 00 00 E8 9F 34 03 00 00 00 9F 35 01 ?? 9F 36 02 ?? ?? 9F 37 04 ?? ?? ?? ?? 9F 39 01 91 9F 53 01 ?? DF 81 29 08 30 F0 F0 00 30 F0 FF 00 FF 81 06 31 DF 81 2A 18 33 33 30 30 30 33 33 33 30 30 30 32 32 32 32 32 30 30 30 31 31 31 31 30 DF 81 2B 07 90 00 99 00 00 00 0F DF 81 15 06 00 00 00 00 00 FF FF 81 05 74 50 0A 4D 61 73 74 65 72 43 61 72 64 84 07 A0 00 00 00 04 10 10 9F 11 01 01 9F 6D 02 00 01 56 3E 42 35 34 31 33 31 32 33 34 35 36 37 38 34 38 30 30 5E 53 55 50 50 4C 49 45 44 2F 4E 4F 54 5E 30 39 30 36 31 30 31 33 33 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 9F 6B 13 54 13 12 34 56 78 48 00 D0 90 61 01 90 00 99 ?? ?? ?? ?? FF EE 01 2F DF 30 01 00 DF 31 18 33 33 30 30 30 33 33 33 30 30 30 32 32 32 32 32 30 30 30 31 31 31 31 30 DF 32 0D 39 30 30 30 39 39 30 30 30 30 30 30 30 FF EE 06 82 00 12 9A 03 ?? ?? ?? 9F 21 03 ?? ?? ?? DF 02 04 20 ?? ?? 02 FF EE 02 61 DF 49 5E 00 00 00 00 90 00 DF 21 09 00 11 22 33 44 55 66 77 88 DF 51 07 11 22 33 44 55 66 01 DF 53 05 01 90 30 51 24 DF 41 07 58 68 50 05 86 85 00 DF 43 06 01 70 02 00 00 01 DF 41 09 51 02 03 04 05 06 07 08 09 DF 43 06 01 70 02 00 00 02 DF 51 07 11 22 33 44 55 66 02 DF 53 05 01 90 30 51 25 DF EE 26 01 11",
 }
-RX_ORDER = ["VP3300_EXT", "VP3300_liteon", "Get Merchant 1 blank response", "Get Merchant 2 blank response", "Get Merchant 3 blank response", "Get Merchant 4 blank response", "Get Merchant 5 blank response", "Get Merchant 6 blank response", "VAS fail response", "request payment response", "Merchant 1 - pass.com.apple.wallet.vas.prodtest response", "Merchant 1 - pass.com.apple.wallet.vas.prodtest w/URL response", "Merchant 2 - pass.com.apple.test1_Hello_My_Name_Is response", "Merchant 3 - pass.com.apple.wallet.vas.test_Starbucks response", "Merchant 3 - pass.com.apple.wallet.vas.test Starbucks w/URL response", "Set Merchant blank response", "Merchant 4 - pass.com.apple.wallet.dev_Panera response", "Merchant 4 - pass.com.apple.wallet.panera w/URL response", "Merchant 5 - pass.com.coke.mycokerewards.test1 response", "Merchant 5 - pass.com.coke.mycokerewards.test1 w/URL response", "Merchant 6 - pass.com.apple.wallet.vas.prodtest response", "Panera Bread card VAS Only", "IDTECH ENCRYPTION YES card VAS response", "IDTECH ENCRYPTION YES card VAS response (NEO2)", "IDTECH ENCRYPTION YES card VAS URL response", "IDTECH ENCRYPTION YES card VAS URL response (NEO2)", "IDTECH ENCRYPTION YES card VAS URL response (NEO2) 2", "IDTECH ENCRYPTION NO card response", "Android pay again", "nopay Android pay again", "ACT 11 response", "Android Act-Test7  response", "Android Act-Test8  response", "Android Act-Test9  response", "Android Act-Test10  response", "Android Act-Test11  response"]
 
-# =====================================================================
-#  Docklight -> NGAT helper functions (auto generated, do not edit)
-# =====================================================================
-class _EmptyT(object):
-    def __str__(self): return ""
-    def __repr__(self): return "Empty"
-    def __nonzero__(self): return False
-    def __bool__(self): return False
-    def __int__(self): return 0
-    def __float__(self): return 0.0
-EMPTY = _EmptyT()
+replies = []         # replies of the last command
 
-def vb_isempty(x): return x is EMPTY
 
-def vb_num(x):
-    if x is EMPTY or x is None or x == "": return 0
-    if x is True: return -1
-    if x is False: return 0
-    if isinstance(x, (int, long, float)): return x
-    s = str(x).strip()
-    try:
-        if s.lower().startswith("&h"): return int(s[2:], 16)
-        if "." in s: return float(s)
-        return int(s)
-    except Exception:
-        return x
-
-def _isnum(x):
-    if isinstance(x, bool): return True
-    if isinstance(x, (int, long, float)): return True
-    return False
-
-def _cmpv(a, b):
-    if a is EMPTY: a = 0 if _isnum(b) else ""
-    if b is EMPTY: b = 0 if _isnum(a) else ""
-    if _isnum(a) and not _isnum(b):
-        try: b = float(str(b))
-        except Exception: a = str(a)
-    elif _isnum(b) and not _isnum(a):
-        try: a = float(str(a))
-        except Exception: b = str(b)
-    if a is True: a = -1
-    if b is True: b = -1
-    if a is False: a = 0
-    if b is False: b = 0
-    return a, b
-
-def vb_eq(a, b): a, b = _cmpv(a, b); return a == b
-def vb_ne(a, b): a, b = _cmpv(a, b); return a != b
-def vb_lt(a, b): a, b = _cmpv(a, b); return a < b
-def vb_gt(a, b): a, b = _cmpv(a, b); return a > b
-def vb_le(a, b): a, b = _cmpv(a, b); return a <= b
-def vb_ge(a, b): a, b = _cmpv(a, b); return a >= b
-
-def truthy(x):
-    if x is EMPTY or x is None: return False
-    if isinstance(x, basestring):
-        n = vb_num(x)
-        if isinstance(n, basestring): return len(n) > 0
-        return n != 0
-    return bool(x)
-
-def vb_and(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) and truthy(b)
-    try: return int(vb_num(a)) & int(vb_num(b))
-    except Exception: return truthy(a) and truthy(b)
-
-def vb_or(a, b):
-    if isinstance(a, bool) or isinstance(b, bool) or a is EMPTY or b is EMPTY: return truthy(a) or truthy(b)
-    try: return int(vb_num(a)) | int(vb_num(b))
-    except Exception: return truthy(a) or truthy(b)
-
-def vb_add(a, b):
-    if isinstance(a, basestring) and isinstance(b, basestring): return a + b
-    return vb_num(a) + vb_num(b)
-
-def vb_sub(a, b): return vb_num(a) - vb_num(b)
-
-def vb_str(x):
-    if x is True: return "True"
-    if x is False: return "False"
-    if isinstance(x, float) and x == int(x): return str(int(x))
-    return str(x)
-
-def cat(*a): return "".join(vb_str(x) for x in a)
-def vb_int(x): return int(vb_num(x))
-def vb_fix(x): return int(vb_num(x))
-def vb_float(x): return float(vb_num(x))
-def vb_asc(x): return ord(str(x)[0])
-def vb_len(x): return len(vb_str(x))
-def vb_left(s, n): return vb_str(s)[:int(vb_num(n))]
-def vb_right(s, n):
-    n = int(vb_num(n)); s = vb_str(s)
-    return s[-n:] if n > 0 else ""
-def vb_mid(s, st, n=None):
-    s = vb_str(s); st = int(vb_num(st)) - 1
-    return s[st:] if n is None else s[st:st + int(vb_num(n))]
-def vb_hex(x): return "%X" % int(vb_num(x))
-def vb_trim(x): return vb_str(x).strip()
-def vb_ltrim(x): return vb_str(x).lstrip()
-def vb_rtrim(x): return vb_str(x).rstrip()
-def vb_ucase(x): return vb_str(x).upper()
-def vb_lcase(x): return vb_str(x).lower()
-def vb_instr(a, b, c=None):
-    if c is None: return vb_str(a).find(vb_str(b)) + 1
-    return vb_str(b).find(vb_str(c), int(vb_num(a)) - 1) + 1
-def vb_replace(s, a, b): return vb_str(s).replace(vb_str(a), vb_str(b))
-def vb_split(s, d=" "): return vb_str(s).split(vb_str(d))
-def vb_join(a, d=" "): return vb_str(d).join(vb_str(x) for x in a)
-def vb_isnumeric(x): return not isinstance(vb_num(x), basestring)
-def vb_rnd(*a):
-    import random
-    return random.random()
-def vb_noop(*a): return None
-def vb_timer():
-    t = time.localtime()
-    return t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec + (time.time() % 1)
-def vb_array(*a): return list(a)
-def vb_ubound(a): return len(a) - 1
-def vb_lbound(a): return 0
-def vb_space(n): return " " * int(vb_num(n))
-def vb_now(): return time.strftime("%Y/%m/%d %H:%M:%S")
-def vb_sqr(x): return vb_num(x) ** 0.5
-def vb_strreverse(x): return vb_str(x)[::-1]
-def vb_dim(*n):
-    if not n: return []
-    if len(n) == 1: return [EMPTY] * (int(vb_num(n[0])) + 1)
-    return [vb_dim(*n[1:]) for i in range(int(vb_num(n[0])) + 1)]
-def vb_quit(*a): raise SystemExit()
-def vb_unsupported(txt):
-    warn("Docklight statement not converted: " + txt)
-    return 0
-
-# ---------------- log / dialogs ----------------
-def log(*a):
-    txt = "".join(vb_str(x) for x in a)
-    for ln in txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        if ln.strip():
-            DL.SetWindowText("Black", ln)
-
-def fail(msg):
-    DL.fails = DL.fails + 1
-    DL.SetWindowText("Red", "***** FAIL ***** " + vb_str(msg))
-
-def warn(msg):
-    DL.warnings = DL.warnings + 1
-    DL.SetWindowText("Orange", "Warning: " + vb_str(msg))
-
-def pause(ms=0):
-    time.sleep(vb_num(ms) / 1000.0)
-
-def msgbox(text, flags=0, title=""):
-    flags = int(vb_num(flags)) & 7
-    text = vb_str(text)
-    r = DL.ShowMessageBox(vb_str(title), text, 0)
-    ok = (r == 1)
-    if flags == 0: return 1
-    if flags == 1: return 1 if ok else 2
-    if flags in (3, 4): return 6 if ok else 7
-    if flags == 5: return 4 if ok else 2
-    return 1 if ok else 2
-
-def inputbox(prompt, title="", default=""):
-    try:
-        import clr
-        clr.AddReference("Microsoft.VisualBasic")
-        from Microsoft.VisualBasic import Interaction
-        return Interaction.InputBox(vb_str(prompt), vb_str(title), vb_str(default), -1, -1)
-    except Exception as e:
-        warn("InputBox not available (" + str(e) + "), default value used: " + vb_str(default))
-        return default
-
-def StepPrompt(txt):
-    log(txt)
-    msgbox(txt, 0, "Test Step")
-
-def MyDebug(txt):
-    log(txt, " = ", result)
-
-def ReverseResult(x):
-    global result
-    if vb_eq(x, 1): result = 0
-    elif vb_eq(x, 0): result = 1
-
-_step = [0]
-def PrintMyResult(x):
-    _step[0] = _step[0] + 1
-    if (not truthy(x)) or vb_ne(errCnt, 0):
-        fail("Result = FAILED (check point %d)" % _step[0])
+def send(name):
+    # Send a command of the .txt file and keep its replies for wait()
+    del replies[:]
+    ok = DL.SendCommand(name)
+    if ok:
+        read_replies()
     else:
-        log("Result = PASSED (check point %d)" % _step[0])
+        DL.SetWindowText("Orange", "[" + name + "] no response")
+    read_status()
+
+
+def wait(name, limit_ms, count=1):
+    # Check the replies of the last command: 1 = expected reply received, 0 = not.
+    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
+    hits = [i for i, reply in enumerate(replies) if matches(reply, RX[name])]
+    first = hits[0] if hits else 0
+    if not DL.Check_RXResponse(first, RX[name], False) or len(hits) < count:
+        DL.SetWindowText("Orange", "[" + name + "] not received")
+        return 0
+    DL.SetWindowText("Green", "[" + name + "] received")
+    return 1
+
+
+def read_replies():
+    # Copy the replies of the last command from NGAT
+    for i in range(10):
+        try:
+            reply = str(DL.Get_RXResponse(i) or "")
+        except Exception:
+            break
+        if not reply.strip():
+            break
+        replies.append(" ".join(reply.upper().split()))
+
+
+def read_status():
+    # Status byte (12th byte) of every known reply
+    global v2StsCode
+    for reply in replies:
+        if any(matches(reply, pattern) for pattern in RX.values()):
+            data = reply.split()
+            v2StsCode = int(data[11], 16) if len(data) > 11 else 0
+            log("v2StsCode = %s" % v2StsCode)
+
+
+def log(text):
+    DL.SetWindowText("Black", text)
+
+
+def fail(text):
+    DL.fails = DL.fails + 1
+    DL.SetWindowText("Red", "***** FAIL ***** " + text)
+
+
+def PrintMyResult(result):
+    if result:
+        log("Result = PASSED")
+    else:
+        fail("Result = FAILED")
+
+
+def pause(ms):
+    time.sleep(ms / 1000.0)
+
 
 def summary():
-    if (0 < (DL.fails + DL.warnings)):
+    if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
-# ---------------- Docklight send / receive emulation ----------------
-_last = {"tid": None, "name": "", "rsp": [], "tx": [], "rxname": "", "rx": [], "ms": None}
-
-try:
-    import clr
-    from System.Diagnostics import Stopwatch as _SW
-    _sw = _SW.StartNew()
-    def _now_ms(): return _sw.Elapsed.TotalMilliseconds
-except Exception:
-    def _now_ms(): return time.time() * 1000.0
-
-def _norm(name):
-    return " ".join(vb_str(name).split()).lower()
-
-def _find_seq(name):
-    name = vb_str(name)
-    if name in SEQ: return name
-    n = _norm(name)
-    for k in SEQ:
-        if _norm(k) == n: return k
-    return None
-
-def _find_rx(name):
-    name = vb_str(name)
-    if name in RX: return name
-    n = _norm(name)
-    for k in RX:
-        if _norm(k) == n: return k
-    return None
-
-def _param_bytes(param, fmt):
-    fmt = vb_str(fmt).upper() if fmt is not None else "A"
-    p = vb_str(param)
-    if fmt == "D":
-        return ["%02X" % (int(x) & 0xFF) for x in p.split()]
-    if fmt == "H":
-        return [x.upper().zfill(2) for x in p.split()]
-    return ["%02X" % ord(c) for c in p]
-
-def _resp_list():
-    out = []
-    for i in range(10):
-        try:
-            r = DL.Get_RXResponse(i)
-        except Exception:
-            break
-        if r is None or vb_str(r).strip() == "":
-            break
-        out.append(" ".join(vb_str(r).upper().split()))
-    return out
-
-def _bytes(r):
-    h = "".join(vb_str(r).split())
-    return [h[i:i + 2] for i in range(0, len(h), 2)]
-
-def _match(resp, pat):
-    import re
-    rx = ""
-    for tk in pat.split():
-        if tk == "??": rx += "[0-9A-F]{2} ?"
-        elif tk == "**": rx += "(?:[0-9A-F]{2} ?)?"
-        else: rx += re.escape(tk) + " ?"
-    return re.search(rx, resp + " ") is not None
-
-def send(name, param=None, fmt=None, tmo=None):
-    """DL.SendSequence replacement: runs the TID of the .txt file"""
-    key = None
-    if (name is None or vb_str(name).strip() == "") and param is not None:
-        key = "RAW " + " ".join(vb_str(param).upper().split())
-        if key not in SEQ: key = None
-    else:
-        key = _find_seq(name)
-    if key is None:
-        warn("Send sequence not found: [" + vb_str(name) + "]")
-        _last.update(tid=None, name=vb_str(name), rsp=[])
-        return False
-    tid, tmpl, frame = SEQ[key]
-    body = tmpl
-    if "??" in tmpl and key[:4] != "RAW ":
-        pb = _param_bytes(param, fmt) if param is not None else []
-        out = []
-        for b in tmpl.split():
-            if b == "??":
-                out.append(pb.pop(0) if pb else "00")
-            else:
-                out.append(b)
-        body = " ".join(out)
-    hdr = "56 69 56 4F 74 65 63 68 32 00".split()
-    bb = body.split()
-    ln = len(bb) - 2
-    _last["tx"] = hdr + bb[:2] + ["%02X" % (ln >> 8), "%02X" % (ln & 0xFF)] + bb[2:] + ["00", "00"]
-    _last["txname"] = key
-    if "DL_OnSend" in globals():
-        try: DL_OnSend()
-        except Exception as e: warn("DL_OnSend: " + str(e))
-    t0 = _now_ms()
-    if body != tmpl:
-        # parameterised command (?? filled at run time): raw IDG send, 1 response
-        io_tmo = max(int(vb_num(tmo)), MIN_TIMEOUT) if tmo is not None else 5000
-        ok = DL.SendIOCommand("IDG", body, io_tmo, 1)
-        ok = len(_resp_list()) > 0   # SendIOCommand does not return True even when the reply came
-    else:
-        # timeout comes from the TIMEOUT: line of the TID in the .txt
-        ok = DL.SendCommand(tid)
-    ms = _now_ms() - t0
-    rsp = _resp_list()
-    if not ok:
-        # no response: do not use the reply of the previous command (still in the RX slots)
-        DL.SetWindowText("Orange", "[" + key + "] no response")
-        rsp = []
-    _last.update(tid=tid, name=key, rsp=rsp, ok=ok, ms=ms)
-    if "DL_OnReceive" in globals():
-        for r in rsp:
-            nm = ""
-            for k in RX_ORDER:
-                if _match(r, RX[k]):
-                    nm = k
-                    break
-            if nm:
-                _last["rxname"] = nm
-                _last["rx"] = _bytes(r)
-                try: DL_OnReceive()
-                except Exception as e: warn("DL_OnReceive: " + str(e))
-    return ok
-
-def wait(name, count=1, tmo=None):
-    """DL.WaitForSequence replacement: checks the responses of the last sent TID"""
-    key = _find_rx(name)
-    if key is None:
-        warn("Receive sequence not found: [" + vb_str(name) + "]")
-        return 0
-    pat = RX[key]
-    if _last["tid"] is None:
-        DL.SetWindowText("Orange", "No command sent before waiting for [" + key + "]")
-        return 0
-    rsp = _last["rsp"]
-    hit = [i for i, r in enumerate(rsp) if _match(r, pat)]
-    idx = hit[0] if hit else 0
-    ok = DL.Check_RXResponse(idx, pat, False)
-    if ok and len(hit) >= int(vb_num(count)):
-        # response time is NOT enforced (only the data is checked)
-        DL.SetWindowText("Green", "[" + key + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + key + "] not received")
-    return 0
-
-def reset(*a):
-    return None
-
-def rx_peek(pos, fmt=None):
-    b = _last.get("rx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-
-def rx_name(): return _last.get("rxname", "")
-def rx_data(fmt=None): return " ".join(_last.get("rx", []))
-def tx_peek(pos, fmt=None):
-    b = _last.get("tx", [])
-    pos = int(vb_num(pos))
-    if 1 <= pos <= len(b): return int(b[pos - 1], 16)
-    return 0
-def tx_name(): return _last.get("txname", "")
-def tx_data(fmt=None): return " ".join(_last.get("tx", []))
-def rx_count(*a): return len(_last.get("rsp", []))
 
 def ask_reader_type():
     if DL.ShowMessageBox("", "Is this NEO2 platform or later (NEO2/ NEO3/ NEO4)?", 0) == 1:
@@ -485,581 +127,603 @@ def ask_reader_type():
         return "GR"
     return "NEO1"
 
-# =====================================================================
-#  Converted from applepay2.pts
-# =====================================================================
-result = 1
-errCnt = 0
-Prompting = ["OFF", "ON"]
-authn = 1
-authnMsg = ""
-ProjectName = "applepay2"
-countf = EMPTY
-i = EMPTY
-liteoncheck = EMPTY
-prompt11 = EMPTY
-prompt12 = EMPTY
-prompt13 = EMPTY
-prompt14 = EMPTY
-prompt15 = EMPTY
-prompt21 = EMPTY
-prompt22 = EMPTY
-prompt23 = EMPTY
-prompt24 = EMPTY
-prompt25 = EMPTY
-prompt26 = EMPTY
-prompt27 = EMPTY
-prompt28 = EMPTY
-prompt29 = EMPTY
-prompt30 = EMPTY
-prompt50 = EMPTY
-prompt51 = EMPTY
-prompt52 = EMPTY
-prompt53 = EMPTY
-prompt54 = EMPTY
-prompt60 = EMPTY
-prompt61 = EMPTY
-prompt62 = EMPTY
-prompt63 = EMPTY
-prompt64 = EMPTY
-prompt70 = EMPTY
-prompt71 = EMPTY
-prompt72 = EMPTY
-prompt73 = EMPTY
-prompt74 = EMPTY
-smarttap = EMPTY
-v2StsCode = EMPTY
 
-def DL_OnReceive():
-    global v2StsCode
-    v2StsCode = rx_peek(12, "H")
-    log(cat("\r\n", "v2StsCode = ", v2StsCode, "\r\n"))
+def matches(reply, pattern):
+    # ?? = any byte, ** = optional byte
+    pattern = pattern.replace("??", "..") + " "
+    pattern = re.sub(r"(?:\*\* )+", lambda m: "(?:.. ){0,%d}" % (len(m.group()) // 3), pattern)
+    return re.search(pattern, reply + " ") is not None
+
+
+result = 1
+countf = 0
+i = 0
+liteoncheck = 0
+prompt11 = ""
+prompt12 = ""
+prompt13 = ""
+prompt14 = ""
+prompt15 = ""
+prompt21 = ""
+prompt22 = ""
+prompt23 = ""
+prompt24 = ""
+prompt25 = ""
+prompt26 = ""
+prompt27 = ""
+prompt28 = ""
+prompt29 = ""
+prompt30 = ""
+prompt50 = ""
+prompt51 = ""
+prompt52 = ""
+prompt53 = ""
+prompt54 = ""
+prompt60 = ""
+prompt61 = ""
+prompt62 = ""
+prompt63 = ""
+prompt64 = ""
+prompt70 = ""
+prompt71 = ""
+prompt72 = ""
+prompt73 = ""
+prompt74 = ""
+smarttap = 0
+v2StsCode = 0
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: applepay2")
 readerType = ask_reader_type()
-log("readerType = " + readerType)
-try:
-    v2StsCode = 255
-    countf = 0
-    if vb_ne(result, 0):
-        pause(500)
-        reset()
-        log("\r\n")
-        log("--- Get FW ver (29-00)")
-        send("Get FW ver (29-00)", tmo=600)
-        pause(500)
-        liteoncheck = wait("VP3300_liteon", 1, 600)
-        if vb_eq(liteoncheck, 1):
-            readerType = "VP3300_liteon"
-            log("Reader for VP3300 Liteon")
-    if vb_ne(result, 0):
-        pause(500)
-        reset()
-        log("\r\n")
-        log("--- Set Merchant 1 - Blank ")
-        send("Set Merchant 1 - Blank", tmo=10000)
-        result = wait("Set Merchant blank response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(500)
-        reset()
-        log("\r\n")
-        log("--- Set Merchant 2 - Blank ")
-        send(" Set Merchant 2 - Blank ", tmo=10000)
-        result = wait("Set Merchant blank response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(500)
-        reset()
-        log("\r\n")
-        log("--- Set Merchant 3 - Blank")
-        send(" Set Merchant 3 - Blank", tmo=10000)
-        result = wait("Set Merchant blank response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(500)
-        reset()
-        log("\r\n")
-        log("--- Set Merchant 4 - Blank ")
-        send(" Set Merchant 4 - Blank ", tmo=10000)
-        result = wait("Set Merchant blank response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(500)
-        reset()
-        log("\r\n")
-        log("--- Set Merchant 5 - Blank ")
-        send(" Set Merchant 5 - Blank ", tmo=10000)
-        result = wait("Set Merchant blank response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(500)
-        reset()
-        log("\r\n")
-        log("--- Set Merchant 6 - Blank ")
-        send(" Set Merchant 6 - Blank ", tmo=10000)
-        result = wait("Set Merchant blank response", 1, 10000)
-    if vb_ne(result, 0):
-        reset()
-        log("--- Set Merchant 1 - pass.com.apple.wallet.vas.prodtest ")
-        send("Set Merchant 1 - pass.com.apple.wallet.vas.prodtest", tmo=10000)
-        result = wait("Set Merchant blank response", 1, 10000)
-    if vb_ne(result, 0):
-        pause(500)
-        reset()
-        log("\r\n")
-        log("--- Get Merchant 1  ")
-        send(" Get Merchant 1  ", tmo=10000)
-        result = wait("Merchant 1 - pass.com.apple.wallet.vas.prodtest response", 1, 10000)
+log("readerType = %s" % readerType)
+v2StsCode = 255
+countf = 0
+
+if result:
     pause(500)
-    send("", "56 69 56 4F 74 65 63 68 32 00 01 01 00 01 01 D7 34", "H")
-    if vb_ne(result, 0):
-        log(cat("============================================================IDTECH ENCRYPTION YES card", "\r\n"))
+    log("--- Get FW ver (29-00)")
+    send("Get FW ver (29-00)")
+    pause(500)
+    liteoncheck = wait("VP3300_liteon", 600)
+
+    if liteoncheck == 1:
+        readerType = "VP3300_liteon"
+        log("Reader for VP3300 Liteon")
+
+if result:
+    pause(500)
+    log("--- Set Merchant 1 - Blank ")
+    send("Set Merchant 1 - Blank")
+    result = wait("Set Merchant blank response", 10000)
+
+if result:
+    pause(500)
+    log("--- Set Merchant 2 - Blank ")
+    send("Set Merchant 2 - Blank")
+    result = wait("Set Merchant blank response", 10000)
+
+if result:
+    pause(500)
+    log("--- Set Merchant 3 - Blank")
+    send("Set Merchant 3 - Blank")
+    result = wait("Set Merchant blank response", 10000)
+
+if result:
+    pause(500)
+    log("--- Set Merchant 4 - Blank ")
+    send("Set Merchant 4 - Blank")
+    result = wait("Set Merchant blank response", 10000)
+
+if result:
+    pause(500)
+    log("--- Set Merchant 5 - Blank ")
+    send("Set Merchant 5 - Blank")
+    result = wait("Set Merchant blank response", 10000)
+
+if result:
+    pause(500)
+    log("--- Set Merchant 6 - Blank ")
+    send("Set Merchant 6 - Blank")
+    result = wait("Set Merchant blank response", 10000)
+
+if result:
+    log("--- Set Merchant 1 - pass.com.apple.wallet.vas.prodtest ")
+    send("Set Merchant 1 - pass.com.apple.wallet.vas.prodtest")
+    result = wait("Set Merchant blank response", 10000)
+
+if result:
+    pause(500)
+    log("--- Get Merchant 1  ")
+    send("Get Merchant 1")
+    result = wait("Merchant 1 - pass.com.apple.wallet.vas.prodtest response", 10000)
+pause(500)
+send("Raw 01 01 01")
+
+if result:
+    log("============================================================IDTECH ENCRYPTION YES card")
+    pause(1000)
+    prompt11 = "%splace iphone and choose IDTECH ENCRYPTION YES card after press ok." % prompt11
+    DL.ShowMessageBox("Apple pay", prompt11, 0)
+    result = 1
+    log("--- ACT - VAS Only ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS Only (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS Only")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+    else:
+        send("ACT - VAS Only (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt12 = "%splace iphone and choose IDTECH ENCRYPTION YES card after press ok." % prompt12
+    DL.ShowMessageBox("Apple pay", prompt12, 0)
+    result = 1
+    log("--- ACT - VAS OR Pay ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS OR Pay (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS OR Pay")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+    else:
+        send("ACT - VAS OR Pay (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt13 = "%splace iphone and choose IDTECH ENCRYPTION YES card after press ok." % prompt13
+    DL.ShowMessageBox("Apple pay", prompt13, 0)
+    result = 1
+    log("--- ACT - VAS AND Pay ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS AND Pay (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS AND Pay")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+    else:
+        send("ACT - VAS AND Pay (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt14 = "%splace iphone and choose IDTECH ENCRYPTION YES card after press ok." % prompt14
+    DL.ShowMessageBox("Apple pay", prompt14, 0)
+    result = 1
+    log("--- ACT - Pay Only ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - Pay Only (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - Pay Only")
+    else:
+        send("ACT - Pay Only (NEO2)")
+    result = wait("request payment response", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt15 = "%splace iphone and choose IDTECH ENCRYPTION YES card after press ok." % prompt15
+    DL.ShowMessageBox("Apple pay", prompt15, 0)
+    result = 1
+    log("--- ACT - VAS URL Only Protocol ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS URL Only Protocol (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS URL Only Protocol")
+        result = wait("IDTECH ENCRYPTION YES card VAS URL response", 10000)
+    else:
+        send("ACT - VAS URL Only Protocol (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2)", 3000)
+
+        if not result:
+            result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2) 2", 3000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+
+    if smarttap == 1:
         pause(1000)
-        prompt11 = cat(prompt11, "place iphone and choose IDTECH ENCRYPTION YES card after press ok.")
-        result = msgbox(prompt11, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS Only ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS Only (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS Only", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-        else:
-            send("ACT - VAS Only (NEO2)", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt50 = "%splace iphone and choose IDTECH ENCRYPTION YES card after press ok." % prompt50
+        DL.ShowMessageBox("Apple pay", prompt50, 0)
+        result = 1
+        log("--- Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY")
+        send("Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt12 = cat(prompt12, "place iphone and choose IDTECH ENCRYPTION YES card after press ok.")
-        result = msgbox(prompt12, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS OR Pay ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS OR Pay (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS OR Pay", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-        else:
-            send("ACT - VAS OR Pay (NEO2)", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt51 = "%splace iphone and choose IDTECH ENCRYPTION YES card after press ok." % prompt51
+        DL.ShowMessageBox("Apple pay", prompt51, 0)
+        result = 1
+        log("--- Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS")
+        send("Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt13 = cat(prompt13, "place iphone and choose IDTECH ENCRYPTION YES card after press ok.")
-        result = msgbox(prompt13, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS AND Pay ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS AND Pay (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS AND Pay", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-        else:
-            send("ACT - VAS AND Pay (NEO2)", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt52 = "%splace iphone and choose IDTECH ENCRYPTION YES card after press ok." % prompt52
+        DL.ShowMessageBox("Apple pay", prompt52, 0)
+        result = 1
+        log("--- Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS")
+        send("Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt14 = cat(prompt14, "place iphone and choose IDTECH ENCRYPTION YES card after press ok.")
-        result = msgbox(prompt14, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - Pay Only ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - Pay Only (Liteon)", i, "D")
-            if vb_eq(readerType, "GR"):
-                send("ACT - Pay Only", i, "D")
-        else:
-            send("ACT - Pay Only (NEO2)", i, "D", tmo=10000)
-        result = wait("request payment response", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt53 = "%splace iphone and choose IDTECH ENCRYPTION YES card after press ok." % prompt53
+        DL.ShowMessageBox("Apple pay", prompt53, 0)
+        result = 1
+        log("--- Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS")
+        send("Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt15 = cat(prompt15, "place iphone and choose IDTECH ENCRYPTION YES card after press ok.")
-        result = msgbox(prompt15, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS URL Only Protocol ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS URL Only Protocol (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS URL Only Protocol", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS URL response", 1, 10000)
-        else:
-            send("ACT - VAS URL Only Protocol (NEO2)", i, "D", tmo=3000)
-            result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2)", 1, 3000)
-            if vb_eq(result, 0):
-                result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2) 2", 1, 3000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
-        if vb_eq(smarttap, 1):
-            pause(1000)
-            prompt50 = cat(prompt50, "place iphone and choose IDTECH ENCRYPTION YES card after press ok.")
-            result = msgbox(prompt50, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY")
-            send("Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt51 = cat(prompt51, "place iphone and choose IDTECH ENCRYPTION YES card after press ok.")
-            result = msgbox(prompt51, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS")
-            send("Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt52 = cat(prompt52, "place iphone and choose IDTECH ENCRYPTION YES card after press ok.")
-            result = msgbox(prompt52, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS")
-            send("Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt53 = cat(prompt53, "place iphone and choose IDTECH ENCRYPTION YES card after press ok.")
-            result = msgbox(prompt53, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS")
-            send("Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt54 = cat(prompt54, "place iphone and choose IDTECH ENCRYPTION YES card after press ok.")
-            result = msgbox(prompt54, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS")
-            send("ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS", i, "D", tmo=10000)
-            result = wait("ACT 11 response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-        log(cat("============================================================IDTECH BALANCE $100.00 card", "\r\n"))
+        prompt54 = "%splace iphone and choose IDTECH ENCRYPTION YES card after press ok." % prompt54
+        DL.ShowMessageBox("Apple pay", prompt54, 0)
+        result = 1
+        log("--- ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS")
+        send("ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS")
+        result = wait("ACT 11 response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
+    log("============================================================IDTECH BALANCE $100.00 card")
+    pause(1000)
+    prompt21 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt21
+    DL.ShowMessageBox("Apple pay", prompt21, 0)
+    result = 1
+    log("--- ACT - VAS Only ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS Only (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS Only")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+    else:
+        send("ACT - VAS Only (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt22 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt22
+    DL.ShowMessageBox("Apple pay", prompt22, 0)
+    result = 1
+    log("--- ACT - VAS OR Pay ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS OR Pay (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS OR Pay")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+    else:
+        send("ACT - VAS OR Pay (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt23 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt23
+    DL.ShowMessageBox("Apple pay", prompt23, 0)
+    result = 1
+    log("--- ACT - VAS AND Pay ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS AND Pay (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS AND Pay")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+    else:
+        send("ACT - VAS AND Pay (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt24 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt24
+    DL.ShowMessageBox("Apple pay", prompt24, 0)
+    result = 1
+    log("--- ACT - Pay Only ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - Pay Only (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - Pay Only")
+    else:
+        send("ACT - Pay Only (NEO2)")
+    result = wait("request payment response", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt25 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt25
+    DL.ShowMessageBox("Apple pay", prompt25, 0)
+    result = 1
+    log("--- ACT - VAS URL Only Protocol ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS URL Only Protocol (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS URL Only Protocol")
+        result = wait("IDTECH ENCRYPTION YES card VAS URL response", 10000)
+    else:
+        send("ACT - VAS URL Only Protocol (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2)", 3000)
+
+        if not result:
+            result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2) 2", 3000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt26 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt26
+    DL.ShowMessageBox("Apple pay", prompt26, 0)
+    result = 1
+    log("--- ACT - VAS Only - Beeps & Silent CommErr ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS Only - Beeps & Silent CommErr (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS Only - Beeps & Silent CommErr")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+    else:
+        send("ACT - VAS Only - Beeps & Silent CommErr (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt27 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt27
+    DL.ShowMessageBox("Apple pay", prompt27, 0)
+    result = 1
+    log("--- ACT - VAS OR Pay - Beeps & Silent CommErr ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS OR Pay - Beeps & Silent CommErr (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS OR Pay - Beeps & Silent CommErr")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+    else:
+        send("ACT - VAS OR Pay - Beeps & Silent CommErr (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt28 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt28
+    DL.ShowMessageBox("Apple pay", prompt28, 0)
+    result = 1
+    log("--- ACT - VAS AND Pay - Beeps & Silent CommErr ")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS AND Pay - Beeps & Silent CommErr (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS AND Pay - Beeps & Silent CommErr")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+    else:
+        send("ACT - VAS AND Pay - Beeps & Silent CommErr (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt29 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt29
+    DL.ShowMessageBox("Apple pay", prompt29, 0)
+    result = 1
+    log("--- ACT - Pay Only -  Beeps & Silent CommErr")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - Pay Only - Beeps & Silent CommErr (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - Pay Only - Beeps & Silent CommErr")
+        result = wait("request payment response", 10000)
+    else:
+        send("ACT - Pay Only - Beeps & Silent CommErr (NEO2)")
+        result = wait("request payment response", 10000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+    pause(1000)
+    prompt30 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt30
+    DL.ShowMessageBox("Apple pay", prompt30, 0)
+    result = 1
+    log("--- ACT - VAS Only URL Protocol -  Beeps & Silent CommErr")
+
+    if readerType != "NEO2":
+        if readerType == "VP3300_liteon":
+            send("ACT - VAS Only URL Protocol - Beeps & Silent CommErr (Liteon)")
+
+        if readerType == "GR":
+            send("ACT - VAS Only URL Protocol - Beeps & Silent CommErr")
+        result = wait("IDTECH ENCRYPTION YES card VAS URL response", 10000)
+    else:
+        send("ACT - VAS Only URL Protocol - Beeps & Silent CommErr (NEO2)")
+        result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2)", 3000)
+
+        if not result:
+            result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2) 2", 3000)
+
+    if not result:
+        countf = countf + 1
+        log("** FAIL **")
+
+    if smarttap == 1:
         pause(1000)
-        prompt21 = cat(prompt21, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-        result = msgbox(prompt21, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS Only ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS Only (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS Only", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-        else:
-            send("ACT - VAS Only (NEO2)", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt60 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt60
+        DL.ShowMessageBox("Apple pay", prompt60, 0)
+        result = 1
+        log("--- Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY")
+        send("Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt22 = cat(prompt22, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-        result = msgbox(prompt22, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS OR Pay ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS OR Pay (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS OR Pay", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-        else:
-            send("ACT - VAS OR Pay (NEO2)", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt61 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt61
+        DL.ShowMessageBox("Apple pay", prompt61, 0)
+        result = 1
+        log("--- Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS")
+        send("Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt23 = cat(prompt23, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-        result = msgbox(prompt23, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS AND Pay ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS AND Pay (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS AND Pay", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-        else:
-            send("ACT - VAS AND Pay (NEO2)", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt62 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt62
+        DL.ShowMessageBox("Apple pay", prompt62, 0)
+        result = 1
+        log("--- Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS")
+        send("Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt24 = cat(prompt24, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-        result = msgbox(prompt24, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - Pay Only ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - Pay Only (Liteon)", i, "D")
-            if vb_eq(readerType, "GR"):
-                send("ACT - Pay Only", i, "D")
-        else:
-            send("ACT - Pay Only (NEO2)", i, "D", tmo=10000)
-        result = wait("request payment response", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt63 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt63
+        DL.ShowMessageBox("Apple pay", prompt63, 0)
+        result = 1
+        log("--- Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS")
+        send("Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS")
+        result = wait("IDTECH ENCRYPTION YES card VAS response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt25 = cat(prompt25, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-        result = msgbox(prompt25, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS URL Only Protocol ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS URL Only Protocol (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS URL Only Protocol", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS URL response", 1, 10000)
-        else:
-            send("ACT - VAS URL Only Protocol (NEO2)", i, "D", tmo=3000)
-            result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2)", 1, 3000)
-            if vb_eq(result, 0):
-                result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2) 2", 1, 3000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt64 = "%splace iphone and choose IDTECH BALANCE $100.00 card after press ok." % prompt64
+        DL.ShowMessageBox("Apple pay", prompt64, 0)
+        result = 1
+        log("--- ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS")
+        send("ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS")
+        result = wait("ACT 11 response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
+
+    if smarttap == 1:
         pause(1000)
-        prompt26 = cat(prompt26, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-        result = msgbox(prompt26, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS Only - Beeps & Silent CommErr ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS Only - Beeps & Silent CommErr (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS Only - Beeps & Silent CommErr", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-        else:
-            send("ACT - VAS Only - Beeps & Silent CommErr (NEO2)", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt70 = "%splace iphone and choose IDTECH ENCRYPTION NO card after press ok." % prompt70
+        DL.ShowMessageBox("Apple pay", prompt70, 0)
+        result = 1
+        log("--- Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY")
+        send("Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY")
+        result = wait("IDTECH ENCRYPTION NO card response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt27 = cat(prompt27, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-        result = msgbox(prompt27, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS OR Pay - Beeps & Silent CommErr ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS OR Pay - Beeps & Silent CommErr (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS OR Pay - Beeps & Silent CommErr", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-        else:
-            send("ACT - VAS OR Pay - Beeps & Silent CommErr (NEO2)", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt71 = "%splace iphone and choose IDTECH ENCRYPTION NO card after press ok." % prompt71
+        DL.ShowMessageBox("Apple pay", prompt71, 0)
+        result = 1
+        log("--- Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS")
+        send("Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS")
+        result = wait("IDTECH ENCRYPTION NO card response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt28 = cat(prompt28, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-        result = msgbox(prompt28, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS AND Pay - Beeps & Silent CommErr ")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS AND Pay - Beeps & Silent CommErr (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS AND Pay - Beeps & Silent CommErr", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-        else:
-            send("ACT - VAS AND Pay - Beeps & Silent CommErr (NEO2)", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response (NEO2)", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt72 = "%splace iphone and choose IDTECH ENCRYPTION NO card after press ok." % prompt72
+        DL.ShowMessageBox("Apple pay", prompt72, 0)
+        result = 1
+        log("--- Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS")
+        send("Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS")
+        result = wait("IDTECH ENCRYPTION NO card response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt29 = cat(prompt29, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-        result = msgbox(prompt29, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - Pay Only -  Beeps & Silent CommErr")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - Pay Only -  Beeps & Silent CommErr (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - Pay Only -  Beeps & Silent CommErr", i, "D", tmo=10000)
-            result = wait("request payment response", 1, 10000)
-        else:
-            send("ACT - Pay Only -  Beeps & Silent CommErr (NEO2)", i, "D", tmo=10000)
-            result = wait("request payment response", 1, 10000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
+        prompt73 = "%splace iphone and choose IDTECH ENCRYPTION NO card after press ok." % prompt73
+        DL.ShowMessageBox("Apple pay", prompt73, 0)
+        result = 1
+        log("--- Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS")
+        send("Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS")
+        result = wait("IDTECH ENCRYPTION NO card response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
         pause(1000)
-        prompt30 = cat(prompt30, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-        result = msgbox(prompt30, 0, "Apple pay")
-        reset()
-        log("\r\n")
-        log("--- ACT - VAS Only URL Protocol -  Beeps & Silent CommErr")
-        if vb_ne(readerType, "NEO2"):
-            if vb_eq(readerType, "VP3300_liteon"):
-                send("ACT - VAS Only URL Protocol -  Beeps & Silent CommErr (Liteon)", i, "D", tmo=10000)
-            if vb_eq(readerType, "GR"):
-                send("ACT - VAS Only URL Protocol -  Beeps & Silent CommErr", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS URL response", 1, 10000)
-        else:
-            send("ACT - VAS Only URL Protocol -  Beeps & Silent CommErr (NEO2)", i, "D", tmo=3000)
-            result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2)", 1, 3000)
-            if vb_eq(result, 0):
-                result = wait("IDTECH ENCRYPTION YES card VAS URL response (NEO2) 2", 1, 3000)
-        if vb_eq(result, 0):
-            countf = vb_add(countf, 1)
-            log(cat("\r\n", "** FAIL **"))
-        if vb_eq(smarttap, 1):
-            pause(1000)
-            prompt60 = cat(prompt60, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-            result = msgbox(prompt60, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY")
-            send("Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt61 = cat(prompt61, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-            result = msgbox(prompt61, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS")
-            send("Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt62 = cat(prompt62, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-            result = msgbox(prompt62, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS")
-            send("Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt63 = cat(prompt63, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-            result = msgbox(prompt63, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS")
-            send("Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION YES card VAS response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt64 = cat(prompt64, "place iphone and choose IDTECH BALANCE $100.00 card after press ok.")
-            result = msgbox(prompt64, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS")
-            send("ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS", i, "D", tmo=10000)
-            result = wait("ACT 11 response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-        if vb_eq(smarttap, 1):
-            pause(1000)
-            prompt70 = cat(prompt70, "place iphone and choose IDTECH ENCRYPTION NO card after press ok.")
-            result = msgbox(prompt70, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY")
-            send("Act-Test7 Apple VAS Only, Beep + SmartTap PrePPSE read, NoPay, LOYALTY", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION NO card response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt71 = cat(prompt71, "place iphone and choose IDTECH ENCRYPTION NO card after press ok.")
-            result = msgbox(prompt71, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS")
-            send("Act-Test8 Apple VAS Only + SmartTap PrePPSE read, Pay, OFFERS", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION NO card response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt72 = cat(prompt72, "place iphone and choose IDTECH ENCRYPTION NO card after press ok.")
-            result = msgbox(prompt72, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS")
-            send("Act-Test9 Apple VAS or Pay + SmartTap PrePPSE read, NoPay, LOYALTY & OFFERS", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION NO card response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt73 = cat(prompt73, "place iphone and choose IDTECH ENCRYPTION NO card after press ok.")
-            result = msgbox(prompt73, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS")
-            send("Act-Test10 Apple VAS & Pay + SmartTap PostPPSE read, Pay, LOYALTY & OFFERS", i, "D", tmo=10000)
-            result = wait("IDTECH ENCRYPTION NO card response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-            pause(1000)
-            prompt74 = cat(prompt74, "place iphone and choose IDTECH ENCRYPTION NO card after press ok.")
-            result = msgbox(prompt74, 0, "Apple pay")
-            reset()
-            log("\r\n")
-            log("--- ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS")
-            send("ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS", i, "D", tmo=10000)
-            result = wait("ACT 11 response", 1, 10000)
-            if vb_eq(result, 0):
-                countf = vb_add(countf, 1)
-                log(cat("\r\n", "** FAIL **"))
-        if vb_ne(countf, 0):
-            result = 0
-        else:
-            result = 1
-    log("\r\n")
-    PrintMyResult(result)
-except SystemExit:
-    pass
+        prompt74 = "%splace iphone and choose IDTECH ENCRYPTION NO card after press ok." % prompt74
+        DL.ShowMessageBox("Apple pay", prompt74, 0)
+        result = 1
+        log("--- ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS")
+        send("ACT 11- VAS Only URL Protocol + SmartTap PrePPSE read, Pay, LOYALTY & OFFERS")
+        result = wait("ACT 11 response", 10000)
+
+        if not result:
+            countf = countf + 1
+            log("** FAIL **")
+
+    if countf:
+        result = 0
+    else:
+        result = 1
+PrintMyResult(result)
 summary()

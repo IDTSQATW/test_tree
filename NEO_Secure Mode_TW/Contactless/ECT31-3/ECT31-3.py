@@ -213,7 +213,11 @@ if readertype == 1:
 	DL.SetWindowText("black", "*** 0105 default (VP3350)")
 	DL.SendIOCommand("IDG", "01 05 19 05", 3000, 1) 
 	Result = DL.Check_RXResponse("01 00 00 00")
-    
+
+# Restore the default configuration (04-09), always sent; the reply is not checked
+DL.SetWindowText("black", "*** Restore default configuration (04-09)")
+DL.SendIOCommand("IDG", "04 09", 3000, 1)
+
 if(0 < (DL.fails + DL.warnings)):
 	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))
 else:

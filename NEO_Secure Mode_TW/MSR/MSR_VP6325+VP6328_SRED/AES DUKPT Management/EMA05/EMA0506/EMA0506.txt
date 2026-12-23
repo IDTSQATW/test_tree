@@ -162,3 +162,8 @@ DLG:Swipe ISO4909 (3T) card -> Click OK...
 TIMEOUT:30000
 CMD: 03 40
 EXR:
+
+TID:Set default config (04-09)
+CMD:04 09
+EXR:
+TIMEOUT:10000

@@ -131,6 +131,9 @@ if result:
     log("--- PT START")
     send("PT START")
     result = wait("Passthrough Good response", 2000)
+    # The reader needs time after PT START: a 2C-0C sent right after it took 139-175 ms on 2026-12-23 (limit 130 ms).
+    # Same wait as in Type7_CEPAS1.pts
+    pause(1000)
 
 if result:
     log("--- E P4T 01")

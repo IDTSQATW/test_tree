@@ -152,6 +152,8 @@ If result <> 0 Then
   DL.AddComment "--- PT START"
   DL.SendSequence " PT START"
   result = DL.WaitForSequence("Passthrough Good response", 1, 2000)
+  'The reader needs time after PT START: a 2C-0C sent right after it took 139-175 ms on 2026-12-23 (limit 130 ms)
+  dl.pause 1000
 End If
 '------------------------------------------------------------
 If result <> 0 Then

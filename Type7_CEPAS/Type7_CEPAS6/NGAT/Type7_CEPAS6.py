@@ -89,6 +89,9 @@ def send(name):
     start = watch.Elapsed.TotalMilliseconds
     ok = DL.SendCommand(TIDS[key])
     spent_ms = watch.Elapsed.TotalMilliseconds - start
+    # NGAT's own time ("Time Spent") does not include its work after the reply; 0 is a valid value
+    if ok and 0 <= int(DL.nSpentTime) <= spent_ms:
+        spent_ms = int(DL.nSpentTime)
     if ok:
         for i in range(10):
             try:
@@ -202,11 +205,15 @@ if result:
     log("--- PT START")
     send(" PT START")
     result = wait("Passthrough Good response", 10000)
+    # The reader needs time after PT START: a 2C-0C sent about 20 ms later takes 43 ms or more (limit 37 ms).
+    # Same wait as in Type7_CEPAS6.pts
+    pause(1000)
 
 if result:
     log("--- 2C-0C ISO 14443 Type A Polling")
     send("2C-0C ISO 14443 Type A Polling")
-    result = wait("Passthrough Good response", 10000)
+    # Required response time: 37 ms, same as Type7_CEPAS6.pts
+    result = wait("Passthrough Good response", 37)
     carddata()
 
 if result:

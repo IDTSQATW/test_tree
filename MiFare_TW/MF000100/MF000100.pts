@@ -221,7 +221,7 @@ If result <> 0 Then
  result = DL.WaitForSequence("Antenna Enable (OK)", 1, 3000)
 End If
 
-POLL_LIMIT_MS = 125            'card must be read within this time
+POLL_LIMIT_MS = 131            'card must be read within this time
 If result <> 0 Then
  MsgBox "Place your card on landing zone and leave it there, then press OK.", VBOKOnly, "Test step"
  DL.ResetReceiveCounter

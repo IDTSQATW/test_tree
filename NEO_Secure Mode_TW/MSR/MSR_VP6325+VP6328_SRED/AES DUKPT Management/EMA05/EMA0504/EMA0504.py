@@ -270,6 +270,12 @@ if len(CardsChecked) < CardsExpected:
 	DL.fails=DL.fails+1
 	DL.SetWindowText("red", "Only " + str(len(CardsChecked)) + " of " + str(CardsExpected) + " card test(s) checked: FAIL (cards checked: " + " ".join(CardsChecked) + ")")
 
+# Always restore the default settings, also after a failure (the 04-09 reply is not judged)
+try:
+	DL.SendCommand('Set default config (04-09)')
+except Exception as e:
+	DL.SetWindowText("Orange", "Set default config (04-09): not sent (" + str(e) + ")")
+
 if(0 < (DL.fails + DL.warnings)):
 	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))
 else:

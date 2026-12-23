@@ -151,10 +151,10 @@ def TheTest():
     result = wait("MiFare ERROR", 5000)
     PrintMyResult(result)
     send("Read Block 49")
-    result = wait("MiFare ERROR", 5000)
+    result = wait("Block Read (OK)", 5000)
     PrintMyResult(result)
     send("Read Block 57")
-    result = wait("MiFare ERROR", 5000)
+    result = wait("Block Read (OK)", 5000)
     PrintMyResult(result)
     log("TEST COMPLETE")
 

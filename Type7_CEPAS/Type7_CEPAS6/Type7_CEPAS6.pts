@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-24107
+32729
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -8,6 +8,7 @@ DL_SCRIPTVERSION
 '------------------------------------------------------------
 Dim ProjectName
 ProjectName = "Type7_CEPAS6" ' !!!!! EDIT THIS !!!!!
+'Note:NEO3-19796[VP6328][v2.00.210.2638.D] cmd 2C-0C (or 2C-02) response time was 143.6 ms, which is slower than VP3350's 118.2 ms.
 
 '------------------------------------------------------------
 ' Config Variables (!!!!! DO NOT EDIT !!!!!)
@@ -152,6 +153,8 @@ If result <> 0 Then
   DL.AddComment "--- PT START"
   DL.SendSequence " PT START"
   result = DL.WaitForSequence("Passthrough Good response", 1, 10000)
+  'The reader needs time after PT START: a 2C-0C sent about 20 ms later takes 43 ms or more (limit 37 ms)
+  dl.pause 1000
 End If
 '------------------------------------------------------------
 If result <> 0 Then
@@ -159,7 +162,7 @@ If result <> 0 Then
   DL.ResetReceiveCounter
   DL.AddComment "--- 2C-0C ISO 14443 Type A Polling"
   DL.SendSequence "2C-0C ISO 14443 Type A Polling"
-  result = DL.WaitForSequence("Passthrough Good response", 1, 10000)
+  result = DL.WaitForSequence("Passthrough Good response", 1, 37)
   carddata()
 End If
 

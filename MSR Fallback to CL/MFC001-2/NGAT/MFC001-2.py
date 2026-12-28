@@ -8,8 +8,22 @@ Result = True
 
 # Commands (same as in MFC001-2.txt)
 COMMANDS = {
+    "04-00_DFEC53_OFF": "04 00 DF EC 53 08 00 02 00 00 00 00 00 00",
+    "Poll on Demand (01-01)": "01 01 01",
+    "Burst Off (04-00)": "04 00 FF F7 01 00",
+    "Burst Off (04-00) (NEO2)": "04 00 DF EE 7E 01 00",
+    "05-01": "05 01",
     "02-01_w/ DFEC53 ON": "02 01 0A 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20 DF EC 53 08 01 02 00 00 00 00 00 00",
     "02-40_w/ DFEC53 ON_msr+cl": "02 40 78 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20 DF EC 53 08 01 02 00 00 00 00 00 00 DF EF 37 01 03",
+}
+
+# Timeouts in ms (TIMEOUT: in MFC001-2.txt)
+TIMEOUTS = {
+    "04-00_DFEC53_OFF": 10000,
+    "Poll on Demand (01-01)": 10000,
+    "Burst Off (04-00)": 10000,
+    "Burst Off (04-00) (NEO2)": 10000,
+    "05-01": 5000,
 }
 
 # Expected replies
@@ -28,18 +42,20 @@ watch = Stopwatch.StartNew()
 
 
 def send(name):
-    # Send a command of the .txt file and keep its replies for wait()
+    # Send a command and keep its replies for wait()
+    # SendIOCommand, not SendCommand: SendCommand stops with a run error when the
+    # test is run again after a command without reply (see send_nowait)
     del replies[:]
-    ok = DL.SendCommand(name)
-    if ok:
-        read_replies()
-    else:
+    log(name)
+    DL.SendIOCommand("IDG", COMMANDS[name], TIMEOUTS[name], 1)
+    read_replies()
+    if not replies:
         DL.SetWindowText("Orange", "[" + name + "] no response")
 
 
 def wait(name, limit_ms, count=1):
     # Check the replies of the last command: 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
+    # limit_ms is the Docklight limit; the timeout in use is in TIMEOUTS.
     hits = [i for i, reply in enumerate(replies) if matches(reply, RX[name])]
     first = hits[0] if hits else 0
     if not DL.Check_RXResponse(first, RX[name], False) or len(hits) < count:
@@ -144,6 +160,7 @@ def poll_rx(name, ms):
             data = (data + " " + spaced(r)).strip()
         else:
             time.sleep(0.2)
+    log("RX: " + (data or "(no data)"))
     if matches(data, pat):
         DL.SetWindowText("Green", "[" + name + "] received")
         return 1

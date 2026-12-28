@@ -159,4 +159,9 @@ if result:
         result = wait("get VISA AID resp disabled (NEO2)", 3000)
     pause(1000)
 PrintMyResult(result)
+
+# Always restore the default parameters, also after a failure. Not part of the test result.
+log("--- set param default (04-09)")
+send("set param default (04-09)")
+wait("generic 04-xx positive resp", 5000)
 summary()

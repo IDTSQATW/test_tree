@@ -52,12 +52,9 @@ def step(tid, pattern, label):
 
 
 def wait_data(pattern, label, timeout_ms):
-    # Wait for unsolicited data (no command sent), like Docklight WaitForSequence
+    # Wait for unsolicited data (no command sent), like Docklight WaitForSequence.
+    # The connection must already be open, see open_connection().
     data = ""
-    try:
-        DL.OpenDevice()
-    except Exception:
-        pass
     t0 = time.time()
     while (time.time() - t0) * 1000.0 < timeout_ms:
         r = DL.GetResponse()
@@ -66,10 +63,6 @@ def wait_data(pattern, label, timeout_ms):
             if has(pattern, data):
                 break
         time.sleep(0.1)
-    try:
-        DL.CloseDevice()
-    except Exception:
-        pass
     if data:
         DL.SetWindowText("Black", "RX: " + data)
     ok = has(pattern, data)
@@ -78,6 +71,22 @@ def wait_data(pattern, label, timeout_ms):
     else:
         DL.SetWindowText("Red", "[" + label + "] not received")
     return ok
+
+
+def open_connection():
+    # Open once and keep it open for both buttons, also while a message box is shown (Docklight
+    # does the same). With the connection closed in between, button data can be lost.
+    try:
+        DL.OpenDevice()
+    except Exception as e:
+        DL.SetWindowText("Red", "OpenDevice error: " + str(e))
+
+
+def close_connection():
+    try:
+        DL.CloseDevice()
+    except Exception:
+        pass
 
 
 def section(title):
@@ -118,6 +127,7 @@ try:
     if result:
         DL.SetWindowText("Black", "")
         DL.SetWindowText("Blue", "==================== [1/2] Left button ====================")
+        open_connection()
         DL.ShowMessageBox("Button", "Click OK --> Press the 'Left' button", 0)
         result = wait_data(RX_LEFT, "Left Button", 10000)
         if not result:
@@ -150,6 +160,7 @@ except Exception as e:
     DL.SetWindowText("Red", "Script error: " + str(e))
     fail_log.append("Script error: " + str(e))
     DL.fails = DL.fails + 1
+close_connection()
 
 # ---------------- Result ----------------
 DL.SetWindowText("Black", "")

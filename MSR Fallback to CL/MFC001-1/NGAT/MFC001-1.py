@@ -11,6 +11,7 @@ RX = {
     "01-01 OK": "56 69 56 4F 74 65 63 68 32 00 01 00 00 00 12 53",
     "MSR_0201": "56 69 56 4F 74 65 63 68 32 00 02 00 ?? ?? 44 25 42 36 35 31 30 30 30 30 30 30 30 30 30 30 30 32 36 5E 43 41 52 44 2F 49 4D 41 47 45 20 30 33 20 20 20 20 20 20 20 20 20 20 20 20 20 5E 31 37 31 32 32 30 31 31 30 30 30 30 32 31 30 30 30 30 30 30 3F 25 28 3B 36 35 31 30 30 30 30 30 30 30 30 30 30 30 32 36 3D 31 37 31 32 32 30 31 31 30 30 30 30 32 31 30 30 30 30 30 30 3F 3B 00",
     "MSR_0240": "56 69 56 4F 74 65 63 68 32 00 02 00 ?? ?? ?? DF EE 25 02 00 11 DF EE 23 81 83 02 7D 00 80 1F 44 28 00 A3 00 25 42 36 35 31 30 30 30 30 30 30 30 30 30 30 30 32 36 5E 43 41 52 44 2F 49 4D 41 47 45 20 30 33 20 20 20 20 20 20 20 20 20 20 20 20 20 5E 31 37 31 32 32 30 31 31 30 30 30 30 32 31 30 30 30 30 30 30 3F 25 3B 36 35 31 30 30 30 30 30 30 30 30 30 30 30 32 36 3D 31 37 31 32 32 30 31 31 30 30 30 30 32 31 30 30 30 30 30 30 3F 3B ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 03",
+    "MSR_0240 AES": "56 69 56 4F 74 65 63 68 32 00 02 00 ?? ?? ?? DF EE 25 02 00 11 DF EE 23 81 86 02 80 00 80 5F 44 28 00 A3 00 02 16 00 25 42 36 35 31 30 30 30 30 30 30 30 30 30 30 30 32 36 5E 43 41 52 44 2F 49 4D 41 47 45 20 30 33 20 20 20 20 20 20 20 20 20 20 20 20 20 5E 31 37 31 32 32 30 31 31 30 30 30 30 32 31 30 30 30 30 30 30 3F 25 3B 36 35 31 30 30 30 30 30 30 30 30 30 30 30 32 36 3D 31 37 31 32 32 30 31 31 30 30 30 30 32 31 30 30 30 30 30 30 3F 3B ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 03",
 }
 YES = 6
 NO = 7
@@ -80,6 +81,12 @@ def wait(name, limit_ms, count=1):
     # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
     pattern = RX[name]
     hits = [i for i in range(len(replies)) if matches(replies[i], pattern)]
+    if not hits and name + " AES" in RX:
+        # Reader with an AES data key: same card data, longer MSR header
+        aes_hits = [i for i in range(len(replies)) if matches(replies[i], RX[name + " AES"])]
+        if aes_hits:
+            pattern = RX[name + " AES"]
+            hits = aes_hits
     first = hits[0] if hits else 0
     if DL.Check_RXResponse(first, pattern, False) and len(hits) >= count:
         DL.SetWindowText("Green", "[" + name + "] received")

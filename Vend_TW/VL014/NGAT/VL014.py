@@ -53,6 +53,25 @@ def read_replies():
         replies.pop()
 
 
+def read_data(ms, stop=""):
+    # Read and print the data still waiting (button, card ...) for ms,
+    # or until a reply with "stop" is received: True = received
+    end = time.time() + ms / 1000.0
+    while time.time() < end:
+        try:
+            data = "".join(str(DL.GetResponse() or "").upper().split())
+        except Exception:
+            data = ""
+        if data:
+            data = " ".join(data[i:i + 2] for i in range(0, len(data), 2))
+            log("RX data: " + data)
+            if stop and stop in data:
+                return True
+        else:
+            time.sleep(0.05)
+    return False
+
+
 def reconnect():
     # Close and open the reader connection again after a send error
     DL.SetWindowText("Orange", "Reconnecting to the reader...")
@@ -153,7 +172,18 @@ if result:
 
     if usercheck == NO:
         result = 0
-send("77-05", 1000)    # no response expected (Docklight does not wait)
+
+# The button sends "02 02 5B 2F" by itself: read it first,
+# otherwise NGAT shows it as the reply of 77-05
+read_data(500)
+send("77-05", 1000)    # the reply is only shown, not checked (same as Docklight)
+REPLY_7705 = "56 69 56 4F 74 65 63 68 32 00 77"
+for reply in replies[1:]:    # NGAT prints only the first reply
+    if reply:
+        log("RX data: " + reply)
+if REPLY_7705 not in " ".join(replies):
+    if not read_data(1000, REPLY_7705):
+        DL.SetWindowText("Orange", "[77-05] reply not received")
 pause(500)
 
 if not result:

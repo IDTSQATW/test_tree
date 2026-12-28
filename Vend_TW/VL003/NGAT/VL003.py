@@ -75,6 +75,10 @@ def read_replies():
         replies.append(" ".join(reply.upper().split()))
     while replies and not replies[-1]:
         replies.pop()
+    # NGAT prints only the first reply, print the others here
+    for reply in replies[1:]:
+        if reply:
+            log("RX data: " + reply)
 
 
 def reconnect():
@@ -161,6 +165,7 @@ def wait_data(name, ms=10000):
             r = None
         if r is not None and str(r).strip() != "":
             extra.append(spaced(r))
+            log("RX data: " + extra[-1])
             continue
         time.sleep(0.2)
     DL.SetWindowText("Red", "***** FAIL ***** [" + name + "] " + pat[:24] + " not received in " + str(ms // 1000) + " s")

@@ -27,6 +27,13 @@ else:
 # Get Data Encryption Enable Flag (C7-37)
 if (Result):
 	RetOfStep = DL.SendCommand('Get Data Encryption Enable Flag (C7-37)')
+	# C7-37 = 00 (data encryption is off): enable it with C7-36 03, then read it again
+	if (RetOfStep and "C7 00 00 01 00" in str(DL.Get_RXResponse(0))):
+		DL.SetWindowText("blue", "Data encryption is off (C7-37 = 00), enable it with C7-36 03")
+		RetOfStep = DL.SendCommand('Set Data Encryption Enable Flag (C7-36) -- 03')
+		if not (RetOfStep and DL.Check_RXResponse("C7 00 00 00")):
+			DL.SetWindowText("red", "Set Data Encryption Enable Flag (C7-36) -- 03: FAIL (expected C7 00 00 00)")
+		RetOfStep = DL.SendCommand('Get Data Encryption Enable Flag (C7-37)')
 	if (RetOfStep):
 		Result = Result and DL.Check_RXResponse("C7 00 00 01 03")
 	if not (RetOfStep and Result):

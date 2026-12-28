@@ -29,6 +29,27 @@ def responses():
     return out
 
 
+def card_replies(start, limit_ms):
+    # Replies of a 02-40. A reader with contact (CT) support answers 02 63 first and sends
+    # the card result later: keep reading until it comes, up to limit_ms after the send.
+    out = responses()
+    while out and not [r for r in out if HDR + " 02 " in r and HDR + " 02 63" not in r]:
+        if (time.time() - start) * 1000 >= limit_ms:
+            DL.SetWindowText("Orange", "No card result after 02 63 within %d ms" % limit_ms)
+            break
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = ""
+        r = " ".join(re.findall("..", "".join(str(r or "").upper().split())))
+        if r:
+            DL.SetWindowText("Black", "RX: " + r)
+            out.append(r)
+        else:
+            time.sleep(0.05)
+    return out
+
+
 def has(pattern, data):
     # True if the pattern is in the data ("??" = any byte)
     rx = ""
@@ -396,12 +417,18 @@ if (Result):
 if (Result):
 	for j in range (1, 2):
 		if j == 1:
+			start = time.time()
 			RetOfStep = send_tid('(02-40) Apple VAS (NEO2)')
 			
 		if (RetOfStep):
-			Result = Result and DL.Check_RXResponse("02 57 ** 23")
-			if (Result):
+			frames = card_replies(start, 120000)   # same limit as in TID_CMD
+			if len(frames) > 1 and HDR + " 02 63" in frames[0]:   # CT reader: the result came after 02 63
+				alldata = frames[-1]
+				Result = Result and has(HDR + " 02 57 ?? ?? 23", alldata)
+			else:
+				Result = Result and DL.Check_RXResponse("02 57 ** 23")
 				alldata = DL.Get_RXResponse(0)
+			if (Result):
 				ksn = DL.GetTLV(alldata,"DFEE12")	
 			
 				TagDFEF4C = DL.GetTLV(alldata,"DFEF4C")
@@ -457,6 +484,10 @@ if (Result):
 				time.sleep(1)
 			else:
 				DL.fails=DL.fails+1
+		else:
+			# no reply to 02-40: nothing was checked, so the test must not PASS
+			DL.SetWindowText("Red", "(02-40) Apple VAS: no response, FAIL")
+			DL.fails=DL.fails+1
 else:
 	DL.fails=DL.fails+1
                 

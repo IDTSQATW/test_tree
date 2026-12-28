@@ -33,6 +33,27 @@ def responses():
     return out
 
 
+def card_replies(start, limit_ms):
+    # Replies of a 02-40. A reader with contact (CT) support answers 02 63 first and sends
+    # the card result later: keep reading until it comes, up to limit_ms after the send.
+    out = responses()
+    while out and not [r for r in out if HDR + " 02 " in r and HDR + " 02 63" not in r]:
+        if (time.time() - start) * 1000 >= limit_ms:
+            DL.SetWindowText("Orange", "No card result after 02 63 within %d ms" % limit_ms)
+            break
+        try:
+            r = DL.GetResponse()
+        except Exception:
+            r = ""
+        r = " ".join(re.findall("..", "".join(str(r or "").upper().split())))
+        if r:
+            DL.SetWindowText("Black", "RX: " + r)
+            out.append(r)
+        else:
+            time.sleep(0.05)
+    return out
+
+
 def has(pattern, data):
     # True if the pattern is in the data ("??" = any byte)
     rx = ""
@@ -469,7 +490,8 @@ if readercheck:
         DL.SetWindowText("Blue", "==================== [1/1] %s ====================" % cmd)
         try:
             DL.ShowMessageBox("Card", "Click OK --> Tap ApplePay w/ Blackboard card (iPhone_AOU1264501 w/ Camden University card)", 0)
-            data = " ".join(responses()) if send_tid(cmd) else ""
+            start = time.time()
+            data = " ".join(card_replies(start, 10000)) if send_tid(cmd) else ""   # same as TIMEOUT: in the .txt
             missing = [name for name, pats in CHECKS if not [p for p in pats if has(p, data)]]
             for name in missing:
                 DL.SetWindowText("Red", name + ": FAIL")

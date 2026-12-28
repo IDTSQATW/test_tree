@@ -1,7 +1,6 @@
 # CR036: converted from CR036.pts
 import re
 import time
-from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
@@ -92,7 +91,6 @@ RX = {
 }
 replies = []         # replies of the last command
 spent_ms = 0         # response time of the last command
-watch = Stopwatch.StartNew()
 check_point = []
 
 
@@ -139,9 +137,9 @@ def send(name):
     if key is None:
         warn("Send sequence not found: [" + name + "]")
         return
-    start = watch.Elapsed.TotalMilliseconds
     ok = DL.SendCommand(TIDS[key])
-    spent_ms = watch.Elapsed.TotalMilliseconds - start
+    # NGAT "Time Spent" of this command (a script timer also counts about 20 ms of NGAT work)
+    spent_ms = DL.nSpentTime
     if ok:
         for i in range(10):
             try:

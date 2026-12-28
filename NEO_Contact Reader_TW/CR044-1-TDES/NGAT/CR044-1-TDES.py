@@ -19,6 +19,11 @@ RX = {
     "60-xx 63 status": "56 69 56 4F 74 65 63 68 32 00 60 63 00 00 FF 0E",
     "60-10 00 11": "56 69 56 4F 74 65 63 68 32 00 60 00 ?? ?? C8 DF EE 25 02 00 11 57 00 5A 00 5F 34 00 5F 20 00 5F 24 00 9F 20 00 5F 25 00 5F 2D 00 50 00 4F 00 84 00 DF EE 23 81 F9 02 F3 00 83 3F 4F 28 6B 87 00 25 54 52 41 43 4B 31 37 36 37 36 37 36 30 37 30 37 30 37 37 36 37 36 37 36 30 37 30 37 30 37 37 36 37 36 37 36 30 37 30 37 30 37 37 36 37 36 37 36 30 37 30 37 30 37 37 36 37 36 37 36 30 37 30 37 30 37 37 36 37 36 37 36 30 37 30 37 3F 43 3B 32 31 32 31 32 31 32 31 32 31 37 36 37 36 37 36 30 37 30 37 30 37 37 36 37 36 37 36 37 36 32 31 32 31 32 31 32 3F 30 3B 33 33 33 33 33 33 33 33 33 33 37 36 37 36 37 36 30 37 30 37 30 37 37 36 37 36 37 36 33 33 33 33 33 33 33 33 33 33 37 36 37 36 37 36 30 37 30 37 30 37 37 36 37 36 37 36 33 33 33 33 33 33 33 33 33 33 37 36 37 36 37 36 30 37 30 37 30 37 37 36 37 36 37 36 33 33 33 33 33 33 33 33 33 33 37 36 37 36 37 36 30 37 30 37 3F 32 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 03 9F 39 01 90 ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** FF EE 01 04 DF 30 01 0C DF EE 26 01 C8",
     "APPROVED": "56 69 56 4F 74 65 63 68 32 00 61 01 00 10 03 00 00 02 00 45 4E 03 00 81 03 1C 02 00 00 00 39 8B",
+    # NEO2 and later
+    "C7-A3 TDES (NEO2)": "56 69 56 4F 74 65 63 68 32 00 C7 00 00 06 00 00 00 00 00 00",
+    "C7 00 (NEO2)": "56 69 56 4F 74 65 63 68 32 00 C7 00 00 00",
+    "04 00 (NEO2)": "56 69 56 4F 74 65 63 68 32 00 04 00 00 00",
+    "01 00 (NEO2)": "56 69 56 4F 74 65 63 68 32 00 01 00 00 00",
 }
 # name: (command, timeout in ms), same as in CR044-1-TDES.txt
 COMMANDS = {
@@ -37,6 +42,14 @@ COMMANDS = {
     "Get account DUKPT encryption type (C7-33)": ("C7 33", 2000),
     "Data Encryption Enable (C7-36)": ("C7 36 03", 2000),
     "Data Encryption disable (C7-36)": ("C7 36 00", 5000),
+    # NEO2 and later (same commands as CR044-TDES)
+    "Get DUKPT DEK Attribution (C7-A3) (NEO2)": ("C7 A3 01 00", 2000),
+    "Set MSR Secure Parameters (C7-38) (NEO2)": ("C7 38 DF EF 04 01 10", 2000),
+    "First Response Control 0x63 enable (NEO2)": ("04 00 DF ED 59 01 00", 2000),
+    "Poll on Demand (NEO2)": ("01 01 01", 2000),
+    "60-16 Contact Set ICS Identification (02) (NEO2)": ("60 16 02", 5000),
+    "60-06 Contact Set Terminal Data (NEO2)": ("60 06 18 00 5F 36 01 02 9F 1A 02 08 40 9F 35 01 21 9F 33 03 60 28 C8 9F 40 05 F0 00 F0 A0 01 9F 1E 08 54 65 72 6D 69 6E 61 6C 9F 15 02 12 34 9F 16 0F 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 9F 1C 08 38 37 36 35 34 33 32 31 9F 4E 22 31 30 37 32 31 20 57 61 6C 6B 65 72 20 53 74 2E 20 43 79 70 72 65 73 73 2C 20 43 41 20 2C 55 53 41 2E DF 26 01 01 DF 10 08 65 6E 66 72 65 73 7A 68 DF 11 01 00 DF 27 01 00 DF EE 15 01 01 DF EE 16 01 00 DF EE 17 01 05 DF EE 18 01 80 DF EE 1E 08 D0 DC 20 D0 C4 1E 16 00 DF EE 1F 01 80 DF EE 1B 08 30 30 30 31 35 31 30 30 DF EE 20 01 3C DF EE 21 01 0A DF EE 22 03 32 3C 3C", 5000),
+    "DF7D = 02 (NEO2)": ("04 00 DF EE 7D 01 02", 2000),
 }
 sent_at = None          # start of a send() that got no reply
 quiet_until = 0
@@ -185,6 +198,141 @@ def summary():
 
 result = 1
 
+# ---------------- NEO2 and later ----------------
+# item of the summary: (command, expected reply, limit in ms)
+NEO2_SETUP = [
+    ("C7-A3 key attribution = TDES", "Get DUKPT DEK Attribution (C7-A3) (NEO2)", "C7-A3 TDES (NEO2)", 2000),
+    ("C7-38 MSR secure parameters", "Set MSR Secure Parameters (C7-38) (NEO2)", "C7 00 (NEO2)", 2000),
+    ("04-00 first response 0x63 = enable", "First Response Control 0x63 enable (NEO2)", "04 00 (NEO2)", 2000),
+    ("01-01 poll on demand", "Poll on Demand (NEO2)", "01 00 (NEO2)", 2000),
+    ("60-16 ICS identification (02)", "60-16 Contact Set ICS Identification (02) (NEO2)", "60-xx 00 status", 5000),
+    ("60-03 application data (VISA)", "60-03 Contact Set Application Data (VISA)", "60-xx 00 status", 5000),
+    ("60-06 terminal data", "60-06 Contact Set Terminal Data (NEO2)", "60-xx 00 status", 5000),
+    ("60-0A CA public key", "60-0A Contact Set CA Public Key", "60-xx 00 status", 5000),
+    ("04-00 DF7D = 02", "DF7D = 02 (NEO2)", "04 00 (NEO2)", 2000),
+    ("60-10 start transaction (60 63)", "60-10 fallback", "60-xx 63 status", 10000),
+]
+
+
+def to_hex(text):
+    return " ".join("%02X" % ord(c) for c in text)
+
+
+# item of the summary: expected data in the 60-10 result, as in CR044-TDES
+NEO2_CARD = [
+    ("60-10 result (60 00, E8)", "56 69 56 4F 74 65 63 68 32 00 60 00 ?? ?? E8"),
+    ("Tag DFEE25 = 00 11", "DF EE 25 02 00 11"),
+    ("Tag DFEE23 header", "83 3F 4F 28 6B 87 00"),
+    ("Track 1 clear data", to_hex("%TRACK17676760707077676760707077676760707077676760707077676760707077676760707?C")),
+    ("Track 2 clear data", to_hex(";2121212121767676070707767676762121212?0")),
+    ("Track 3 clear data", to_hex(";33333333337676760707077676763333333333767676070707767676333333333376767607070776767633333333337676760707?2")),
+    ("Tag 9F39 = 90", "9F 39 01 90"),
+    ("Tag FFEE01 = DFEE30 0C", "FF EE 01 05 DF EE 30 01 0C"),
+    ("Tag DFEE26 = E8 00", "DF EE 26 02 E8 00"),
+]
+NEO2_RESULT_LIMIT = 120000      # insert + remove + swipe, same as TIMEOUT: of 60-10 in CR044-TDES.txt
+LAST_MESSAGE = 'No "TRY ICC AGAIN" after the swipe'
+# Last message ID of 61-01 after a good swipe: 15 = NEO2 without LCD (logs of CR044 / CR045), 03 = APPROVED
+GOOD_LAST_ID = ["15", "03"]
+
+
+def frames():
+    # All frames received since the last send(); one reply can hold several frames
+    data = "".join("".join(replies).split())
+    head = "5669564F746563683200"
+    return [" ".join(re.findall("..", head + f)) for f in data.split(head)[1:]]
+
+
+def neo2_result():
+    # Listen until the 60-10 result comes (any 60 xx except 60 63), "" = nothing within the limit
+    start = watch.Elapsed.TotalMilliseconds
+    while True:
+        for f in frames():
+            if f[30:32] == "60" and f[33:35] != "63":
+                return f
+        if watch.Elapsed.TotalMilliseconds - start > NEO2_RESULT_LIMIT:
+            return ""
+        reply = poll(100)
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+
+
+def message_ids():
+    # Message IDs of the 61-01 frames (display text by ID: ... 45 4E 03 00 8x <ID> 1C ...)
+    out = []
+    for f in frames():
+        m = re.search("^.{30}61 01 .*45 .. 03 00 8[0-9A-F] (..) 1C", f)
+        if m:
+            out.append(m.group(1))
+    return out
+
+
+def neo2_last_message(hasLCD):
+    # GRN-516: "TRY ICC AGAIN" must not stay on the display after the MSR transaction
+    if hasLCD:
+        text = "Check the LCD: is \"TRY ICC AGAIN\" gone?\r\nOK = Yes, it is gone\r\nCancel = No, it is still displayed"
+        return DL.ShowMessageBox("LCD", text, 0) == 1
+    end = watch.Elapsed.TotalMilliseconds + 5000        # a message can also come after the result
+    while watch.Elapsed.TotalMilliseconds < end:
+        reply = poll(100)
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    ids = message_ids()
+    log("61-01 message IDs: " + (" > ".join(ids) if ids else "none"))
+    return len(ids) > 0 and ids[-1] in GOOD_LAST_ID
+
+
+def test_neo2():
+    hasLCD = DL.ShowMessageBox("", "Does the project has LCD?", 0) == 1
+    log("The project has LCD" if hasLCD else "The project has NO LCD")
+    done = {}       # item: True / False, an item that is not in it was not run
+
+    ok = True
+    for item, tid, expect, limit in NEO2_SETUP:
+        log("--- " + item)
+        send(tid)
+        ok = wait(expect, limit) == 1
+        done[item] = ok
+        if not ok:
+            break
+
+    if ok:
+        message("Click OK --> Insert IDT test card (once) --> Remove card --> Swipe IDT test card")
+        card = neo2_result()
+        if card == "":
+            log("No 60-10 result within %d seconds" % (NEO2_RESULT_LIMIT / 1000))
+            done[NEO2_CARD[0][0]] = False
+        else:
+            for item, expect in NEO2_CARD:
+                done[item] = matches(card, expect)
+            done[LAST_MESSAGE] = neo2_last_message(hasLCD)
+
+    # ---- Summary
+    items = [x[0] for x in NEO2_SETUP] + [x[0] for x in NEO2_CARD] + [LAST_MESSAGE]
+    failed = []
+    log("")
+    DL.SetWindowText("Blue", "==================== SUMMARY: CR044-1-TDES ====================")
+    for i, item in enumerate(items):
+        status, color = "NOT RUN", "Orange"
+        if item in done:
+            status, color = ("PASS", "Green") if done[item] else ("FAIL", "Red")
+        if status != "PASS":
+            failed.append(item + ": " + status)
+        DL.SetWindowText(color, "%2d. %-40s %s" % (i + 1, item, status))
+    DL.SetWindowText("Blue", "Total: %d   PASS: %d   FAIL / NOT RUN: %d" % (len(items), len(items) - len(failed), len(failed)))
+    DL.fails = max(DL.fails, len(failed))       # an item that was not run also makes the test FAIL
+    if DL.fails + DL.warnings > 0:
+        DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails)
+                   + "\r\n Failed items:\r\n  " + "\r\n  ".join(failed))
+    else:
+        DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
+
+
+# ---------------- GR / NEO1 ----------------
 def precondition():
     global result
     log("Erase All Keys...")
@@ -291,8 +439,8 @@ if readerType != "NEO2":
             if result:
                 result = wait("60-10 00 11", 15000)
             pause(200)
+    PrintMyResult(result)
+    summary()
 else:
-    log("If u want to test non-GR reader, please use NGAT script")
-    result = 0
-PrintMyResult(result)
-summary()
+    # The .pts has no NEO2 test ("please use NGAT script"): it is only in this script
+    test_neo2()

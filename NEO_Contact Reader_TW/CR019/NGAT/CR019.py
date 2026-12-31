@@ -78,6 +78,7 @@ RX = {
 }
 replies = []         # replies of the last command
 spent_ms = 0         # response time of the last command
+sent_at = 0          # time of the last send(), in ms
 watch = Stopwatch.StartNew()
 
 
@@ -108,17 +109,32 @@ def summary():
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
 
+def poll(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    try:
+        reply = DL.GetResponse(ms)
+    except Exception:
+        reply = ""
+    reply = " ".join(str(reply).upper().split()) if reply else ""
+    if reply:
+        DL.SetWindowText("Black", "RX (no command sent): " + reply)
+    return reply
+
+
 def send(name):
     # Send a command of the .txt file and keep its replies for wait()
-    global spent_ms
+    global spent_ms, sent_at
+    for i in range(20):                 # frames that arrived before this command do not count
+        if not poll(50):
+            break
     del replies[:]
     key = find(name, TIDS)
     if key is None:
         warn("Send sequence not found: [" + name + "]")
         return
-    start = watch.Elapsed.TotalMilliseconds
+    sent_at = watch.Elapsed.TotalMilliseconds
     ok = DL.SendCommand(TIDS[key])
-    spent_ms = watch.Elapsed.TotalMilliseconds - start
+    spent_ms = watch.Elapsed.TotalMilliseconds - sent_at
     if ok:
         for i in range(10):
             try:
@@ -133,23 +149,33 @@ def send(name):
 
 
 def wait(name, limit_ms, count=1):
-    # Check the replies of the last send(): 1 = expected reply received, 0 = not.
-    # A reply that takes longer than limit_ms is a failure.
+    # 1 = expected reply received, 0 = not. A reply that takes longer than limit_ms is a failure.
+    # A display message (61-01) can arrive first: listen for the expected reply until limit_ms after the send().
     key = find(name, RX)
     if key is None:
         warn("Receive sequence not found: [" + name + "]")
         return 0
     name = key
     pattern = RX[name]
-    hits = [i for i in range(len(replies)) if matches(replies[i], pattern)]
-    first = hits[0] if hits else 0
-    if DL.Check_RXResponse(first, pattern, False) and len(hits) >= count:
+    if len([r for r in replies if matches(r, pattern)]) >= count:
         if spent_ms > limit_ms:
             DL.SetWindowText("Red", "[" + name + "] received in %d ms, limit %d ms => too slow" % (int(spent_ms), int(limit_ms)))
             return 0
         DL.SetWindowText("Green", "[" + name + "] received in %d ms (limit %d ms)" % (int(spent_ms), int(limit_ms)))
         return 1
-    DL.SetWindowText("Orange", "[" + name + "] not received")
+    while watch.Elapsed.TotalMilliseconds - sent_at < limit_ms:
+        reply = poll(100)
+        if not reply:
+            time.sleep(0.01)
+            continue
+        elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+        replies.append(reply)
+        if len([r for r in replies if matches(r, pattern)]) >= count:
+            if elapsed > limit_ms:
+                break
+            DL.SetWindowText("Green", "[" + name + "] received in %d ms (limit %d ms)" % (int(elapsed), int(limit_ms)))
+            return 1
+    DL.SetWindowText("Orange", "[" + name + "] not received (limit %d ms)" % int(limit_ms))
     return 0
 
 

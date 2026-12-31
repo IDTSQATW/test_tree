@@ -2,6 +2,7 @@
 # The commands and their timeouts are in VAS100-T.txt.
 import re
 import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
@@ -40,6 +41,41 @@ TIDS = {
     "Poll on demand": "Poll on demand",
     "Auto poll": "Auto poll",
 }
+# Commands and timeouts (same as in the .txt file), used only if SendCommand fails
+COMMANDS = {
+    "04-F0": ("04 F0", 5000),
+    "Cancel Transaction": ("05 01", 2000),
+    "ACT - VAS Only 0201": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - VAS Only 0201 (NEO2)": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", 5000),
+    "ACT - VAS Only 0240": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - VAS Only 0240 (NEO2)": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", 5000),
+    "ACT - VAS OR Pay 0201": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - VAS OR Pay 0201 (NEO2)": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", 5000),
+    "ACT - VAS OR Pay 0240": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - VAS OR Pay 0240 (NEO2)": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", 5000),
+    "ACT - VAS AND Pay 0201": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - VAS AND Pay 0201 (NEO2)": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", 5000),
+    "ACT - VAS AND Pay 0240": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - VAS AND Pay 0240 (NEO2)": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", 5000),
+    "ACT - Pay Only 0201": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - Pay Only 0201 (NEO2)": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", 5000),
+    "ACT - Pay Only 0240": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - Pay Only 0240 (NEO2)": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", 5000),
+    "ACT - VAS URL Only Protocol 0201": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 00", 5000),
+    "ACT - VAS URL Only Protocol 0201 (NEO2)": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 00", 5000),
+    "ACT - VAS URL Only Protocol 0240": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 00", 5000),
+    "ACT - VAS URL Only Protocol 0240 (NEO2)": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 00", 5000),
+    "Clear Merchant 1": ("04 11 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Clear Merchant 2": ("04 11 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Clear Merchant 3": ("04 11 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Clear Merchant 4": ("04 11 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Clear Merchant 5": ("04 11 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Clear Merchant 6": ("04 11 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Set Merchant 4 - pass.com.apple.wallet.dev_Panera": ("04 11 04 01 06 41 3B 95 7A 52 59 98 3B 60 8C FC 89 CF B1 DA B9 0C E7 05 AD 8E FF 78 E9 DE 12 2C CF 8D 2C BF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 3000),
+    "Poll on demand": ("01 01 01", 3000),
+    "Auto poll": ("01 01 00", 5000),
+}
+
 # Expected replies
 RX = {
     "05 00": "56 69 56 4F 74 65 63 68 32 00 05 00 00 00",
@@ -48,6 +84,8 @@ RX = {
     "02 08": "56 69 56 4F 74 65 63 68 32 00 02",
 }
 replies = []         # replies of the last command
+watch = Stopwatch.StartNew()
+wait_from = 0        # start time of the next wait(), in ms
 
 
 def log(text):
@@ -65,6 +103,8 @@ def warn(text):
 
 
 def pause(ms):
+    global wait_from
+    wait_from = wait_from + ms          # the next wait() starts after this pause
     time.sleep(ms / 1000.0)
 
 
@@ -86,14 +126,41 @@ def find(name, table):
     return None
 
 
+def poll(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    try:
+        reply = str(DL.GetResponse(ms) or "")
+    except Exception:
+        reply = ""
+    reply = " ".join(re.findall("..", "".join(reply.upper().split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
 def send(name):
     # Send a command of the .txt file and keep its replies for wait()
+    global wait_from
+    for i in range(20):                 # frames that arrived before this command do not count
+        if not poll(50):
+            break
     del replies[:]
+    wait_from = watch.Elapsed.TotalMilliseconds
     key = find(name, TIDS)
     if key is None:
         warn("Send sequence not found: [" + name + "]")
         return
-    if DL.SendCommand(TIDS[key]):
+    try:
+        ok = DL.SendCommand(TIDS[key])
+    except Exception as e:
+        # SendCommand can throw after frames were read with GetResponse: send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + TIDS[key] + ") failed (" + str(e) + "), sent with SendIOCommand")
+        body, timeout = COMMANDS[TIDS[key]]
+        wait_from = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand("IDG", body, timeout, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - wait_from < timeout
+    if ok:
         for i in range(10):
             try:
                 reply = DL.Get_RXResponse(i)
@@ -120,14 +187,24 @@ def matches(reply, pattern):
 
 
 def wait(name, limit_ms, count=1):
-    # Check the replies of the last send(): 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
-    pattern = RX[name]
-    hits = [i for i in range(len(replies)) if matches(replies[i], pattern)]
-    first = hits[0] if hits else 0
-    if DL.Check_RXResponse(first, pattern, False) and len(hits) >= count:
-        DL.SetWindowText("Green", "[" + name + "] received")
-        return 1
+    # 1 = expected reply received, 0 = not.
+    # A display message (61-01) can arrive before the reply: keep listening until the Docklight limit.
+    global wait_from
+    until = wait_from + limit_ms
+    while True:
+        now = watch.Elapsed.TotalMilliseconds
+        if len([r for r in replies if matches(r, RX[name])]) >= count:
+            wait_from = max(wait_from, now)
+            DL.SetWindowText("Green", "[" + name + "] received")
+            return 1
+        if now >= until:
+            break
+        reply = poll(max(1, int(min(100, until - now))))
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    wait_from = until
     DL.SetWindowText("Orange", "[" + name + "] not received")
     return 0
 
@@ -179,6 +256,7 @@ def maintest():
             result = wait("05 00", 2000)
 
             if result:
+                del replies[:]          # only a 02 08 after the 05 00 counts
                 result = wait("02 08", 2000)
                 result = invert(result)
 

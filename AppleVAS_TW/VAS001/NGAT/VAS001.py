@@ -1,5 +1,7 @@
 # VAS001: converted from VAS001.pts
 import re
+import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
@@ -81,6 +83,84 @@ TIDS = {
     "Get Parameters": "Get Parameters",
 }
 
+# Commands and timeouts (same as in the .txt file), used only if SendCommand fails
+# 1000 ms: SendIOCommand can hang while the reader waits for a card, wait() listens until the Docklight limit
+COMMANDS = {
+    "Set AID (ISIS)": ("04 02 FF E4 01 00 9F 06 09 A0 00 00 04 85 10 01 01 01 FF E1 01 00 FF E5 01 10 FF E2 01 17 FF E7 01 00 FF E8 01 03", 5000),
+    "Get AID (ISIS)": ("03 04 9F 06 09 A0 00 00 04 85 10 01 01 01", 5000),
+    "Turn On ISIS": ("04 00 FF F3 02 1B FF", 5000),
+    "------- Misc -----------------------": ("18 01", 5000),
+    "reset to default": ("04 09", 5000),
+    "Ping": ("18 01", 5000),
+    "One beep all led on": ("01 02 FF 01 FF 01", 5000),
+    "Cancel Transaction": ("05 01", 5000),
+    "Get Transaction Result": ("03 00", 5000),
+    "ACT- VAS Only, Non Ex": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 17 DF 50 04 18 03 00 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 02", 5000),
+    "ACT- VAS and Pay, Non Ex": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 17 DF 50 04 18 03 00 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 01", 5000),
+    "ACT- VAS or Pay, Non Ex": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 17 DF 50 04 18 03 00 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 00", 5000),
+    "ACT- Pay only, Non Ex (2)": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 17 DF 50 04 18 03 00 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 03", 5000),
+    "ACT- VAS Only, Ex set": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 17 DF 50 04 18 0B 00 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 02", 5000),
+    "ACT- VAS and Pay, Ex set": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 17 DF 50 04 18 0B 00 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 01", 5000),
+    "ACT- VAS or Pay, Ex set": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 17 DF 50 04 18 0B 00 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 00", 5000),
+    "ACT- Pay only, Ex set": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 17 DF 50 04 18 0B 00 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 03", 5000),
+    "ACT- VAS Only, Ex set + smartPay pre PPSE w/o payment": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 3F DF 50 08 18 0B 00 00 17 02 01 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 02 DF 47 21 DF 11 07 20 11 05 19 08 00 30 DF 12 02 01 00 DF 31 04 55 66 77 01 DF 32 04 88 77 66 55 DF 33 01 F0", 5000),
+    "E-ACT- VAS Only": ("02 20 2E E0 07 00 00 01 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 17 DF 50 04 18 03 00 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 02", 5000),
+    "E-ACT (SMART TAP only)": ("02 20 2E E0 07 00 00 01 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 32 DF 50 04 17 03 01 00 DF 47 28 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 00 DF 31 04 99 68 39 61 DF 32 04 88 77 66 55 DF 54 04 12 63 19 70 DF 33 01 F0", 5000),
+    "E-ACT (SMART TAP only, NO Pay)": ("02 20 2E E0 07 00 00 01 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 32 DF 50 04 17 02 01 00 DF 47 28 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 00 DF 31 04 99 68 39 61 DF 32 04 88 77 66 55 DF 54 04 12 63 19 70 DF 33 01 F0", 5000),
+    "E-ACT- VAS & AndroidPay (VAS Only), Ex, Pay Enabled, Ex means the Exclusive bit is set in DF50.": ("02 20 2E E0 07 00 00 01 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 46 DF 50 08 18 0B 00 00 17 0B 01 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 02 DF 47 28 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 00 DF 31 04 99 68 39 61 DF 32 04 88 77 66 55 DF 54 04 12 63 19 70 DF 33 01 F0", 5000),
+    "E-ACT- VAS & AndroidPay (VAS Only), Ex, Pay disabled, Ex means the Exclusive bit is set in DF50.": ("02 20 2E E0 07 00 00 01 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 46 DF 50 08 18 0A 00 00 17 02 01 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 02 DF 47 28 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 00 DF 31 04 99 68 39 61 DF 32 04 88 77 66 55 DF 54 04 12 63 19 70 DF 33 01 F0", 5000),
+    "E-ACT- VAS & AndroidPay (VAS or Pay), Ex, Pay Enabled, Ex means the Exclusive bit is set in DF50.": ("02 20 2E E0 07 00 00 01 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 46 DF 50 08 18 0B 00 00 17 03 01 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 00 DF 47 28 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 00 DF 31 04 99 68 39 61 DF 32 04 88 77 66 55 DF 54 04 12 63 19 70 DF 33 01 F0", 5000),
+    "E-ACT- VAS & AndroidPay (VAS&Pay), Ex, Pay Enabled, Ex means the Exclusive bit is set in DF50.": ("02 20 2E E0 07 00 00 01 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 46 DF 50 08 18 0B 00 00 17 03 01 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 01 DF 47 28 DF 11 07 20 11 09 28 12 00 30 DF 12 02 01 00 DF 31 04 99 68 39 61 DF 32 04 88 77 66 55 DF 54 04 12 63 19 70 DF 33 01 F0", 5000),
+    "--------------------------------------------------------------------------------------------------------------": ("18 01", 5000),
+    "-----------------------------------------------Apple Vas-----------------------------------------------": ("18 01", 5000),
+    "Activate Transaction w/ Amt Auth = 0.01": ("02 01 0A 9F 02 06 00 00 00 00 00 01 9C 01 00", 5000),
+    "ACTAmt= 0.01 FFEE06 9F22 9F26": ("02 01 0A 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 0C 9F 22 02 01 00 9F 26 04 00 00 00 02", 5000),
+    "ACTAmt= 0.01 FFEE06 9F22 9F26 9F2B": ("02 01 0A 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 14 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00", 5000),
+    "ACT - VAS Only": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - VAS Only (NEO2)": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 19 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF EE 01 01 01", 1000),
+    "ACT - VAS OR Pay": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - VAS AND Pay": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - Pay Only": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - VAS URL Only Protocol": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 00", 5000),
+    "ACT - VAS Only - Beeps & Silent CommErr": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 07", 5000),
+    "ACT - VAS OR Pay - Beeps & Silent CommErr": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 00 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - VAS AND Pay - Beeps & Silent CommErr": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 01 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - Pay Only - Beeps & Silent CommErr": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 03 9F 2B 05 01 00 00 00 00 DF 01 01 01", 5000),
+    "ACT - VAS Only URL Protocol - Beeps & Silent CommErr": ("02 01 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 00", 5000),
+    "Clear Merchant 1": ("04 11 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Clear Merchant 2": ("04 11 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Clear Merchant 3": ("04 11 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Clear Merchant 4": ("04 11 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Clear Merchant 5": ("04 11 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Clear Merchant 6": ("04 11 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Set Merchant 1 - pass.com.apple.wallet.vas.prodtest": ("04 11 01 01 3C C7 0E D8 9A 9D 43 54 BE 98 30 AB 58 D8 9C 6F E7 E6 2B AC A9 39 D2 A6 85 1D FC 60 2E A7 98 F7 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Set Merchant 1 - pass.com.apple.wallet.vas.prodtest w/URL": ("04 11 01 01 3C C7 0E D8 9A 9D 43 54 BE 98 30 AB 58 D8 9C 6F E7 E6 2B AC A9 39 D2 A6 85 1D FC 60 2E A7 98 F7 16 77 77 77 2E 69 64 74 65 63 68 70 72 6F 64 75 63 74 73 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Set Merchant 2 - pass.com.apple.test1_Hello_My_Name_Is": ("04 11 02 01 15 33 EE 11 6D 43 0B 88 C4 5A CE 01 D3 D0 D9 71 6B F5 DB AF 04 7C B3 C1 97 70 23 15 42 57 7F E5 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Set Merchant 3 - pass.com.apple.wallet.vas.test_Starbucks": ("04 11 03 01 3D F3 E8 AF 26 98 2A 42 79 72 88 66 4D 56 42 AB 48 C8 0F 99 91 90 A5 1B E0 97 C1 CF 86 E4 CF DF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 10000),
+    "Set Merchant 3 - pass.com.apple.wallet.vas.test Starbucks w/URL": ("04 11 03 01 3D F3 E8 AF 26 98 2A 42 79 72 88 66 4D 56 42 AB 48 C8 0F 99 91 90 A5 1B E0 97 C1 CF 86 E4 CF DF 11 77 77 77 2E 73 74 61 72 62 75 63 6B 73 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Set Merchant 4 - pass.com.apple.wallet.dev_Panera": ("04 11 04 01 06 41 3B 95 7A 52 59 98 3B 60 8C FC 89 CF B1 DA B9 0C E7 05 AD 8E FF 78 E9 DE 12 2C CF 8D 2C BF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Set Merchant 4 - pass.com.apple.wallet.panera w/URL": ("04 11 04 01 06 41 3B 95 7A 52 59 98 3B 60 8C FC 89 CF B1 DA B9 0C E7 05 AD 8E FF 78 E9 DE 12 2C CF 8D 2C BF 0E 77 77 77 2E 70 61 6E 65 72 61 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 10000),
+    "Set Merchant 5 - pass.com.coke.mycokerewards.test1": ("04 11 05 01 8C 8D B0 87 07 5C 9F 87 79 F6 14 E9 F6 1E 98 74 F3 8A BF BA 0E BB F5 74 3F 46 59 A7 70 DB 40 AF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Set Merchant 5 - pass.com.coke.mycokerewards.test1 w/URL": ("04 11 05 01 8C 8D B0 87 07 5C 9F 87 79 F6 14 E9 F6 1E 98 74 F3 8A BF BA 0E BB F5 74 3F 46 59 A7 70 DB 40 AF 0C 77 77 77 2E 63 6F 6B 65 2E 63 6F 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Set Merchant 6 - pass.com.apple.wallet.vas.prodtest": ("04 11 06 01 3C C7 0E D8 9A 9D 43 54 BE 98 30 AB 58 D8 9C 6F E7 E6 2B AC A9 39 D2 A6 85 1D FC 60 2E A7 98 F7 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Get Merchant 1": ("03 11 01", 5000),
+    "Get Merchant 2": ("03 11 02", 5000),
+    "Get Merchant 3": ("03 11 03", 10000),
+    "Get Merchant 4": ("03 11 04", 10000),
+    "Get Merchant 5": ("03 11 05", 5000),
+    "Get Merchant 6": ("03 11 06", 5000),
+    "Set Baudrate to 115200": ("30 01 05", 5000),
+    "BC Enable": ("04 00 DF 59 01 01", 5000),
+    "BC Disable": ("04 00 DF 59 01 00", 5000),
+    "Get ViVOpay Module Version": ("09 20", 5000),
+    "Reset All Parameters Default (04-09)": ("04 09", 5000),
+    "Set Poll Mode - Auto Poll": ("01 01 00", 5000),
+    "Set Poll Mode - Poll On Demand": ("01 01 01", 5000),
+    "Set EMV Parameters - Disable Burst FF F7 01 00": ("04 00 FF F7 01 00", 5000),
+    "Set EMV Parameters - Enable Burst FF F7 01 01": ("04 00 FF F7 01 01", 5000),
+    "Get Parameters": ("03 02", 5000),
+}
+
 # Expected replies (?? = any byte, ** = optional byte)
 RX = {
     "Generic 04-xx + resp": "56 69 56 4F 74 65 63 68 32 00 04 00 00 00 AE 16",
@@ -98,6 +178,8 @@ RX = {
     "Payment AID tag 84 generic resp": "84 ?? A0 00 00",
 }
 replies = []         # replies of the last command
+watch = Stopwatch.StartNew()
+wait_from = 0        # start time of the next wait(), in ms
 
 
 def log(text):
@@ -123,14 +205,41 @@ def summary():
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
 
+def poll(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    try:
+        reply = str(DL.GetResponse(ms) or "")
+    except Exception:
+        reply = ""
+    reply = " ".join(re.findall("..", "".join(reply.upper().split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
 def send(name):
     # Send a command of the .txt file and keep its replies for wait()
+    global wait_from
+    for i in range(20):                 # frames that arrived before this command do not count
+        if not poll(50):
+            break
     del replies[:]
+    wait_from = watch.Elapsed.TotalMilliseconds
     key = find(name, TIDS)
     if key is None:
         warn("Send sequence not found: [" + name + "]")
         return
-    if DL.SendCommand(TIDS[key]):
+    try:
+        ok = DL.SendCommand(TIDS[key])
+    except Exception as e:
+        # SendCommand can throw after frames were read with GetResponse: send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + TIDS[key] + ") failed (" + str(e) + "), sent with SendIOCommand")
+        body, timeout = COMMANDS[TIDS[key]]
+        wait_from = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand("IDG", body, timeout, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - wait_from < timeout
+    if ok:
         for i in range(10):
             try:
                 reply = DL.Get_RXResponse(i)
@@ -144,20 +253,29 @@ def send(name):
 
 
 def wait(name, limit_ms, count=1):
-    # Check the replies of the last send(): 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
+    # 1 = expected reply received, 0 = not.
+    # A display message (61-01) can arrive before the reply: keep listening until the Docklight limit.
+    global wait_from
     key = find(name, RX)
     if key is None:
         warn("Receive sequence not found: [" + name + "]")
         return 0
-    name = key
-    pattern = RX[name]
-    hits = [i for i in range(len(replies)) if matches(replies[i], pattern)]
-    first = hits[0] if hits else 0
-    if DL.Check_RXResponse(first, pattern, False) and len(hits) >= count:
-        DL.SetWindowText("Green", "[" + name + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + name + "] not received")
+    until = wait_from + limit_ms
+    while True:
+        now = watch.Elapsed.TotalMilliseconds
+        if len([r for r in replies if matches(r, RX[key])]) >= count:
+            wait_from = max(wait_from, now)
+            DL.SetWindowText("Green", "[" + key + "] received")
+            return 1
+        if now >= until:
+            break
+        reply = poll(max(1, int(min(100, until - now))))
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    wait_from = until
+    DL.SetWindowText("Orange", "[" + key + "] not received")
     return 0
 
 

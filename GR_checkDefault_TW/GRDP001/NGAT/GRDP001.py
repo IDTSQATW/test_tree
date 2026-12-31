@@ -1,5 +1,9 @@
 # GRDP001
 
+import re
+import time
+from System.Diagnostics import Stopwatch
+
 RetOfStep = True
 Result = True
 
@@ -104,32 +108,208 @@ RX = {
 YES = 6
 NO = 7
 
+# Commands and timeouts (same as in GRDP001.txt), used if SendCommand fails
+TID_COMMANDS = {
+    "One beep with LED All On": ("IDG", "01 02 FF 01 FF 01", 5000),
+    "Double beep with All LED Off": ("IDG", "01 02 FF 02 FF 00", 5000),
+    "Four short beep with LED 3 On": ("IDG", "01 02 FF 04 03 01", 5000),
+    "One long beep (800ms) with LED All On": ("IDG", "01 02 FF 08 FF 01", 5000),
+    "Get memory": ("IDG", "82 04", 5000),
+    "Three short beep with LED 1 On": ("IDG", "01 02 FF 03 01 01", 5000),
+    "Ping": ("IDG", "18 01", 5000),
+    "Get AR Module Versions": ("IDG", "09 20", 5000),
+    "Get GR reader variables": ("IDG", "09 00", 5000),
+    "--- misc ---": ("IDG", "83 01", 5000),
+    "Cancel Transactions (05-01)": ("IDG", "05 01", 5000),
+    "Reset to Initial State (83-01)": ("IDG", "83 01", 5000),
+    "Check Master Key Present (80-02)": ("IDG", "80 02", 5000),
+    "Set Param to Default (04-09)": ("IDG", "04 09", 12000),
+    "Get Params (03-02)": ("IDG", "03 02", 3000),
+    "Get all AIDs (03-05)": ("IDG", "03 05", 3000),
+    "Get all Groups (03-07)": ("IDG", "03 07", 3000),
+    "Get all Groups (03-06) Group0": ("IDG", "03 06 FF E4 01 00", 5000),
+    "Get all Groups (03-06) Group1": ("IDG", "03 06 FF E4 01 01", 5000),
+    "Get all Groups (03-06) Group2": ("IDG", "03 06 FF E4 01 02", 5000),
+    "Get all Groups (03-06) Group6": ("IDG", "03 06 FF E4 01 06", 5000),
+    "Set Params (04-00) on 5F2A": ("IDG", "04 00 5F 2A 02 08 26", 3000),
+    "Set Params (04-00) on 5F36": ("IDG", "04 00 5F 36 01 03", 3000),
+    "Set Params (04-00) on 9C": ("IDG", "04 00 9C 01 01", 3000),
+    "Set Params (04-00) on 9F02": ("IDG", "04 00 9F 02 06 00 00 00 00 01 00", 3000),
+    "Set Params (04-00) on 9F03": ("IDG", "04 00 9F 03 06 00 00 00 00 01 00", 3000),
+    "Set Params (04-00) on 9F09": ("IDG", "04 00 9F 09 02 00 03", 3000),
+    "Set Params (04-00) on 9F15": ("IDG", "04 00 9F 15 02 00 02", 3000),
+    "Set Params (04-00) on 9F1A": ("IDG", "04 00 9F 1A 02 08 26", 3000),
+    "Set Params (04-00) on 9F1B": ("IDG", "04 00 9F 1B 04 00 10 00 00", 3000),
+    "Set Params (04-00) on 9F33": ("IDG", "04 00 9F 33 03 00 00 A8", 3000),
+    "Set Params (04-00) on 9F35": ("IDG", "04 00 9F 35 01 23", 3000),
+    "Set Params (04-00) on 9F40": ("IDG", "04 00 9F 40 05 70 00 00 30 00", 3000),
+    "Set Params (04-00) on 9F4E": ("IDG", "04 00 9F 4E 1E 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 00", 3000),
+    "Set Params (04-00) on 9F53": ("IDG", "04 00 9F 53 01 01", 3000),
+    "Set Params (04-00) on 9F58": ("IDG", "04 00 9F 58 01 04", 3000),
+    "Set Params (04-00) on 9F59": ("IDG", "04 00 9F 59 03 DC 90 00", 3000),
+    "Set Params (04-00) on 9F5A": ("IDG", "04 00 9F 5A 01 01", 3000),
+    "Set Params (04-00) on 9F5D": ("IDG", "04 00 9F 5D 06 00 00 00 00 70 00", 3000),
+    "Set Params (04-00) on 9F5E": ("IDG", "04 00 9F 5E 02 F0 00", 3000),
+    "Set Params (04-00) on 9F5F": ("IDG", "04 00 9F 5F 06 00 00 00 00 90 00", 3000),
+    "Set Params (04-00) on 9F66": ("IDG", "04 00 9F 66 04 80 00 00 00", 3000),
+    "Set Params (04-00) on 9F6D": ("IDG", "04 00 9F 6D 02 00 02", 3000),
+    "Set Params (04-00) on 9F7C": ("IDG", "04 00 9F 7C 14 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F 10 11 12 13 14", 3000),
+    "Set Params (04-00) on DF28": ("IDG", "04 00 DF 28 03 00 09 E8", 3000),
+    "Set Params (04-00) on DF29": ("IDG", "04 00 DF 29 03 00 69 E8", 3000),
+    "Set Params (04-00) on DF2A": ("IDG", "04 00 DF 2A 06 00 00 00 00 70 00", 3000),
+    "Set Params (04-00) on DF2B": ("IDG", "04 00 DF 2B 01 36", 3000),
+    "Set Params (04-00) on DF2C": ("IDG", "04 00 DF 2C 01 0B", 3000),
+    "Set Params (04-00) on DF51": ("IDG", "04 00 DF 51 01 90", 3000),
+    "Set Params (04-00) on DF63": ("IDG", "04 00 DF 63 01 01", 3000),
+    "Set Params (04-00) on DF64": ("IDG", "04 00 DF 64 01 01", 3000),
+    "Set Params (04-00) on DF65": ("IDG", "04 00 DF 65 01 01", 3000),
+    "Set Params (04-00) on DF66": ("IDG", "04 00 DF 66 01 01", 3000),
+    "Set Params (04-00) on DF7C": ("IDG", "04 00 DF 7C 01 01", 3000),
+    "Set Params (04-00) on DF7D": ("IDG", "04 00 DF 7D 01 01", 3000),
+    "Set Params (04-00) on DF7E": ("IDG", "04 00 DF 7E 01 00", 3000),
+    "Set Params (04-00) on FFF0": ("IDG", "04 00 FF F0 03 0F 00 00", 3000),
+    "Set Params (04-00) on FFF1": ("IDG", "04 00 FF F1 06 00 00 00 03 00 00", 3000),
+    "Set Params (04-00) on FFF2": ("IDG", "04 00 FF F2 08 31 32 33 34 35 36 37 38", 3000),
+    "Set Params (04-00) on FFF3": ("IDG", "04 00 FF F3 02 03 FF", 3000),
+    "Set Params (04-00) on FFF4": ("IDG", "04 00 FF F4 03 01 00 01", 3000),
+    "Set Params (04-00) on FFF5": ("IDG", "04 00 FF F5 06 00 00 00 00 90 00", 3000),
+    "Set Params (04-00) on FFF7": ("IDG", "04 00 FF F7 01 00", 3000),
+    "Set Params (04-00) on FFF8": ("IDG", "04 00 FF F8 01 03", 3000),
+    "Set Params (04-00) on FFF9": ("IDG", "04 00 FF F9 01 02", 3000),
+    "Set Params (04-00) on FFFA": ("IDG", "04 00 FF FA 02 03 E9", 3000),
+    "Set Params (04-00) on FFFB": ("IDG", "04 00 FF FB 01 01", 3000),
+    "Set Params (04-00) on FFFC": ("IDG", "04 00 FF FC 01 00", 3000),
+    "Set Params (04-00) on FFFD": ("IDG", "04 00 FF FD 05 F8 50 AC A0 00", 3000),
+    "Set Params (04-00) on FFFE": ("IDG", "04 00 FF FE 05 F8 50 AC F8 00", 3000),
+    "Set Params (04-00) on FFFF": ("IDG", "04 00 FF FF 05 00 00 00 00 01", 3000),
+    "Set Params (04-00) on 9A": ("IDG", "04 00 9A 03 14 01 01", 3000),
+    "Set Params (04-00) on 9F21": ("IDG", "04 00 9F 21 03 01 01 01", 3000),
+    "Set Params (04-00) on DF26": ("IDG", "04 00 DF 26 01 01", 3000),
+    "Set Params (04-00) on DF68": ("IDG", "04 00 DF 68 01 00", 3000),
+    "Set Params (04-00) on DF6A": ("IDG", "04 00 DF 6A 01 01", 3000),
+    "Set Params (04-00) on DF75": ("IDG", "04 00 DF 75 03 00 30 00", 3000),
+    "Set Params (04-00) on DF7F": ("IDG", "04 00 DF 7F 01 00", 3000),
+    "Get Groups 7 (03-06)": ("IDG", "03 06 FF E4 01 07", 3000),
+    "Set (04-03) on 97": ("IDG", "04 03 FF E4 01 07 97 00", 3000),
+    "Set (04-03) on 9C": ("IDG", "04 03 FF E4 01 07 9C 01 00", 3000),
+    "Set (04-03) on 9F09": ("IDG", "04 03 FF E4 01 07 9F 09 02 00 02", 3000),
+    "Set (04-03) on 9F40": ("IDG", "04 03 FF E4 01 07 9F 40 05 60 00 00 30 00", 3000),
+    "Set (04-03) on 9F66": ("IDG", "04 03 FF E4 01 07 9F 66 00", 3000),
+    "Set (04-03) on 9F6D": ("IDG", "04 03 FF E4 01 07 9F 6D 02 00 01", 3000),
+    "Set (04-03) on 9F7C": ("IDG", "04 03 FF E4 01 07 9F 7C 14 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 3000),
+    "Set (04-03) on 9F1E": ("IDG", "04 03 FF E4 01 07 9F 1E 08 30 30 30 30 30 30 30 30", 3000),
+    "Set (04-03) on 9F6E": ("IDG", "04 03 FF E4 01 07 9F 6E 00", 3000),
+    "Set (04-03) on DF8104": ("IDG", "04 03 FF E4 01 07 DF 81 04 00", 3000),
+    "Set (04-03) on DF8105": ("IDG", "04 03 FF E4 01 07 DF 81 05 00", 3000),
+    "Set (04-03) on DF811A": ("IDG", "04 03 FF E4 01 07 DF 81 1A 03 9F 6A 04", 3000),
+    "Set (04-03) on DF812D": ("IDG", "04 03 FF E4 01 07 DF 81 2D 00", 3000),
+    "Set (04-03) on DF8130": ("IDG", "04 03 FF E4 01 07 DF 81 30 00", 3000),
+    "Set (04-03) on DF8131": ("IDG", "04 03 FF E4 01 07 DF 81 31 00", 3000),
+    "Set (04-03) on FF69": ("IDG", "04 03 FF E4 01 07 FF 69 00", 3000),
+    "Enable Backwards Compatibility": ("IDG", "04 00 DF 59 01 01", 5000),
+    "Disable Backwards Compatibility": ("IDG", "04 00 DF 59 01 00", 5000),
+    "Auto Poll": ("IDG", "01 01 00", 5000),
+    "Poll on Demand": ("IDG", "01 01 01", 5000),
+    "Burst On": ("IDG", "04 00 FF F7 01 01", 5000),
+    "Burst Off": ("IDG", "04 00 FF F7 01 00", 5000),
+    "Burst Auto": ("IDG", "04 00 FF F7 01 02", 5000),
+    "Create group 1 for vivoComm test": ("IDG", "04 03 FF E4 01 01 5F 2A 02 09 01 9F 1A 02 01 58 9F 33 03 00 00 A8 FF FB 01 00", 5000),
+    "Creat AID for vivoComm": ("IDG", "04 02 FF E4 01 01 9F 06 09 A0 00 00 02 99 56 43 32 01 FF E2 01 14", 5000),
+    "Write 16 byte to vivoComm card": ("IDG", "02 08 00 0F 00 00 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 01 13 DF 56 10 00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF", 5000),
+    "Get vivoComm data": ("IDG", "02 08 00 0F 00 00 9F 02 06 00 00 00 00 00 01 9C 01 00", 5000),
+}
+
 replies = []         # replies of the last command
+sent_at = 0          # when the last command was sent, in ms
+paused_ms = 0        # pause() time since the last command
+reply_timeout_ms = 0 # timeout of the last command (TIMEOUT: in the .txt file)
+watch = Stopwatch.StartNew()
+
+
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
+
+
+GET_ALL_LIMIT_MS = 700   # 03-05 / 03-07: the (first) reply must come in less than 700 ms
+
+
+def check_get_all_time(command, ms):
+    # ms = time from the command to its first reply, None = no reply. Too slow = FAIL, the test goes on.
+    text = command.replace(" ", "-") + ": "
+    if ms is None:
+        if not DL.bIsStopRun:
+            fail(text + "no reply, limit: less than %d ms" % GET_ALL_LIMIT_MS)
+    elif ms >= GET_ALL_LIMIT_MS:
+        fail(text + "reply after %d ms, limit: less than %d ms" % (ms, GET_ALL_LIMIT_MS))
+    else:
+        DL.SetWindowText("Green", text + "reply after %d ms, limit: less than %d ms" % (ms, GET_ALL_LIMIT_MS))
 
 
 def send(name):
     # Send a command of the .txt file and keep its replies for wait()
+    global sent_at, paused_ms, reply_timeout_ms
     del replies[:]
-    ok = DL.SendCommand(name)
+    drain()
+    protocol, body, reply_timeout_ms = TID_COMMANDS.get(name, ("", "", 0))
+    paused_ms = 0
+    sent_at = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(name)
+        elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+        # NGAT "Time Spent": without the time to reconnect the reader and the work of NGAT, 0 is valid
+        if ok and 0 <= DL.nSpentTime <= elapsed:
+            elapsed = DL.nSpentTime
+        sent_at = max(sent_at, watch.Elapsed.TotalMilliseconds - (elapsed if ok else reply_timeout_ms))
+    except Exception as e:
+        if DL.bIsStopRun or not body:
+            raise
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + name + ") failed (" + str(e) + "), sent with SendIOCommand")
+        sent_at = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand(protocol, body, reply_timeout_ms, 1)
+        elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = elapsed < reply_timeout_ms
+    reply_ms = None
     if ok:
-        read_replies()
-    else:
+        read_replies(elapsed)
+        if replies:
+            reply_ms = elapsed
+    listen_for_answer()
+    if replies and reply_ms is None:
+        reply_ms = watch.Elapsed.TotalMilliseconds - sent_at
+    if not replies:
         DL.SetWindowText("Orange", "[" + name + "] no response")
+    if body in ("03 05", "03 07"):
+        check_get_all_time(body, reply_ms)
 
 
-def wait(name, limit_ms, count=1):
-    # Check the replies of the last command: 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
-    hits = [i for i, reply in enumerate(replies) if matches(reply, RX[name])]
-    first = hits[0] if hits else 0
-    if not DL.Check_RXResponse(first, RX[name], False) or len(hits) < count:
-        DL.SetWindowText("Orange", "[" + name + "] not received")
-        return 0
-    DL.SetWindowText("Green", "[" + name + "] received")
-    return 1
+def add_reply(reply):
+    # A display message (61-01) is not the answer to a command
+    if reply[30:35] != "61 01":
+        replies.append(reply)
 
 
-def read_replies():
+def read_replies(elapsed):
     # Copy the replies of the last command from NGAT
     for i in range(10):
         try:
@@ -138,7 +318,55 @@ def read_replies():
             break
         if not reply.strip():
             break
-        replies.append(" ".join(reply.upper().split()))
+        add_reply(" ".join(reply.upper().split()))
+
+
+def listen_for_answer():
+    # Only display messages so far: the answer of the reader comes after them
+    while not replies and not DL.bIsStopRun:
+        if watch.Elapsed.TotalMilliseconds - sent_at >= reply_timeout_ms:
+            break
+        reply = read_frame(100)
+        if reply:
+            add_reply(reply)
+        else:
+            time.sleep(0.01)
+
+
+def only_notices():
+    # True = no final answer yet, only 02-63 (contact reader) or nothing
+    for reply in replies:
+        if reply[30:35] != "02 63":
+            return False
+    return True
+
+
+def wait(name, limit_ms, count=1):
+    # 1 = expected reply received, 0 = not. limit_ms (Docklight limit) counts from the command,
+    # plus the pauses of the script.
+    hits = []
+    checked = 0
+    while True:
+        for i in range(checked, len(replies)):
+            if matches(replies[i], RX[name]):
+                hits.append(i)
+        checked = len(replies)
+        if len(hits) >= count:
+            break
+        end = sent_at + paused_ms + limit_ms
+        if only_notices():
+            end = max(end, sent_at + reply_timeout_ms)
+        left = end - watch.Elapsed.TotalMilliseconds
+        if left <= 0 or DL.bIsStopRun:
+            DL.SetWindowText("Orange", "[" + name + "] not received")
+            return 0
+        reply = read_frame(max(1, int(min(100, left))))
+        if reply:
+            add_reply(reply)
+        else:
+            time.sleep(0.01)
+    DL.SetWindowText("Green", "[" + name + "] received")
+    return 1
 
 
 def log(text):
@@ -160,6 +388,8 @@ def PrintMyResult(result):
 
 
 def summary():
+    if DL.bIsStopRun and DL.fails == 0:
+        fail("Stopped by the user")
     if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:

@@ -1,5 +1,7 @@
 # SGP006: converted from SGP006.pts
+import re
 import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
@@ -129,29 +131,160 @@ RX = {
 YES = 6
 NO = 7
 
+# Commands and timeouts (same as in SGP006.txt), used if SendCommand fails
+COMMANDS = {
+    "Get EMV Parameters": ("03 02", 3000),
+    "Get Default EMV Parameters": ("03 02", 5000),
+    "Default NVM": ("04 09", 15000),
+    "9f 4e": ("04 00 9F 4E 1E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01", 3000),
+    "9f 02": ("04 00 9F 02 06 00 00 00 00 10 00", 3000),
+    "9f 03": ("04 00 9F 03 06 00 00 00 00 20 00", 3000),
+    "9f 33": ("04 00 9F 33 03 00 09 E8", 3000),
+    "9f 40": ("04 00 9F 40 05 60 00 00 30 31", 3000),
+    "9f 1a": ("04 00 9F 1A 02 09 78", 3000),
+    "9f 1b": ("04 00 9F 1B 04 00 00 18 00", 3000),
+    "9f 35": ("04 00 9F 35 01 26", 3000),
+    "5f 2a": ("04 00 5F 2A 02 09 78", 3000),
+    "9c": ("04 00 9C 01 01", 3000),
+    "ff fc": ("04 00 FF FC 01 00", 5000),
+    "ff fc (NEO2)": ("04 00 DF 81 1B 01 40", 3000),
+    "ff fd": ("04 00 FF FD 05 F8 50 AC F8 01", 5000),
+    "ff fd (NEO2)": ("04 00 DF 81 22 05 F8 50 AC F8 01", 3000),
+    "ff fe": ("04 00 FF FE 05 F8 50 AC A0 01", 5000),
+    "ff fe (NEO2)": ("04 00 DF 81 20 05 F8 50 AC A0 01", 3000),
+    "ff ff": ("04 00 FF FF 05 00 00 00 00 01", 5000),
+    "ff ff (NEO2)": ("04 00 DF 81 21 05 00 00 00 00 01", 3000),
+    "ff fb 02": ("04 00 FF FB 01 02", 5000),
+    "ff fb 02 (NEO2)": ("04 00 DF EE 38 01 02", 1000),
+    "ff fb 01": ("04 00 FF FB 01 01", 5000),
+    "ff fb 01 (NEO2)": ("04 00 DF EE 38 01 01", 1000),
+    "ff fb 03": ("04 00 FF FB 01 03", 5000),
+    "ff fb 03 (NEO2)": ("04 00 DF EE 38 01 03", 1000),
+    "ff fa": ("04 00 FF FA 02 00 00", 5000),
+    "ff fa (NEO2)": ("04 00 DF EF 29 02 00 00", 3000),
+    "ff f9": ("04 00 FF F9 01 02", 5000),
+    "ff f9 (NEO2)": ("04 00 DF EE 1C 01 02", 3000),
+    "ff f8": ("04 00 FF F8 01 00", 5000),
+    "ff f8 (NEO2)": ("04 00 DF EE 37 01 00", 3000),
+    "ff f7": ("04 00 FF F7 01 01", 3000),
+    "ff f7 (NEO2)": ("04 00 DF EE 7E 01 01", 5000),
+    "ff f7 (NEO2_SRED)": ("04 00 DF EE 7E 01 00", 5000),
+    "ff f5": ("04 00 FF F5 06 00 00 00 00 90 00", 5000),
+    "ff f5 (NEO2)": ("04 00 DF 81 26 06 00 00 00 00 90 00", 3000),
+    "ff f4": ("04 00 FF F4 03 00 00 00", 5000),
+    "ff f4 (NEO2)": ("04 00 DF EE 35 03 00 00 00", 3000),
+    "9f 66": ("04 00 9F 66 04 A0 00 00 00", 3000),
+    "ff f2": ("04 00 FF F2 08 30 30 30 30 30 30 30 31", 5000),
+    "ff f2 (NEO2)": ("04 00 DF EE 6B 08 30 30 30 30 30 30 30 31", 3000),
+    "ff f1": ("04 00 FF F1 06 00 00 00 01 00 01", 5000),
+    "ff f1 (NEO2)": ("04 00 DF EE 34 06 00 00 00 01 00 01", 3000),
+    "ff f3": ("04 00 FF F3 02 04 FF", 5000),
+    "ff f3 (NEO2)": ("04 00 DF EE 44 02 04 FF", 3000),
+    "ff f0": ("04 00 FF F0 03 00 00 01", 5000),
+    "ff f0 (NEO2)": ("04 00 DF EE 67 03 00 00 01", 3000),
+    "df 63": ("04 00 DF 63 01 01", 5000),
+    "df 63 (NEO2)": ("04 00 DF EE 63 01 01", 3000),
+    "df 64": ("04 00 DF 64 01 01", 5000),
+    "df 64 (NEO2)": ("04 00 DF EE 64 01 01", 3000),
+    "df 65": ("04 00 DF 65 01 01", 5000),
+    "df 65 (NEO2)": ("04 00 DF EE 65 01 01", 3000),
+    "df 66": ("04 00 DF 66 01 01", 5000),
+    "df 66 (NEO2)": ("04 00 DF EE 66 01 01", 3000),
+    "5f 36": ("04 00 5F 36 01 01", 3000),
+    "9f 09": ("04 00 9F 09 02 00 01", 3000),
+    "9f 15": ("04 00 9F 15 02 00 01", 3000),
+    "9f 53": ("04 00 9F 53 01 01", 3000),
+    "9f 6d": ("04 00 9F 6D 02 00 00", 3000),
+    "df 28": ("04 00 DF 28 03 00 08 B8", 5000),
+    "df 28 (NEO2)": ("04 00 DF EE 28 03 00 08 B8", 3000),
+    "df 29": ("04 00 DF 29 03 00 68 B8", 5000),
+    "df 29 (NEO2)": ("04 00 DF EE 29 03 00 68 B8", 3000),
+}
+
 replies = []         # replies of the last command
+sent_at = 0          # when the last command was sent, in ms
+paused_ms = 0        # pause() time since the last command
+timeout_ms = 0       # timeout of the last command (TIMEOUT: in the .txt file)
+watch = Stopwatch.StartNew()
 
 
-def send(name):
-    # Send a command of the .txt file and keep its replies for wait()
+def poll(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+RESET_LIMIT_MS = 1500   # 04-09: the reply must come in less than 1500 ms
+
+
+def check_reset_time(ms):
+    # ms = time from the 04-09 command to its reply, None = no reply. Too slow = FAIL, the test goes on.
+    if ms is None:
+        if not DL.bIsStopRun:
+            fail("04-09: no reply, limit: less than %d ms" % RESET_LIMIT_MS)
+    elif ms >= RESET_LIMIT_MS:
+        fail("04-09: reply after %d ms, limit: less than %d ms" % (ms, RESET_LIMIT_MS))
+    else:
+        DL.SetWindowText("Green", "04-09: reply after %d ms, limit: less than %d ms" % (ms, RESET_LIMIT_MS))
+
+
+def send(name, always=False):
+    # Send a command of the .txt file and keep its replies for wait().
+    # always=True: also after Stop (commands that restore the reader)
+    global sent_at, paused_ms, timeout_ms
     del replies[:]
-    ok = DL.SendCommand(name)
+    if DL.bIsStopRun and not always:
+        return
+    for i in range(20):                 # frames that arrived before this command do not count
+        if not poll(50):
+            break
+    body, timeout_ms = COMMANDS.get(name, ("", 0))
+    paused_ms = 0
+    sent_at = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(name)
+        # NGAT can reconnect the reader first: count from the moment the command was really sent
+        spent = DL.nSpentTime if ok else timeout_ms
+        sent_at = max(sent_at, watch.Elapsed.TotalMilliseconds - spent)
+    except Exception as e:
+        if not body:
+            raise
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + name + ") failed (" + str(e) + "), sent with SendIOCommand")
+        sent_at = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand("IDG", body, timeout_ms, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - sent_at < timeout_ms
     if ok:
         read_replies()
     else:
         DL.SetWindowText("Orange", "[" + name + "] no response")
+    if body == "04 09":
+        check_reset_time(answer_time())
 
 
-def wait(name, limit_ms, count=1):
-    # Check the replies of the last command: 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
-    hits = [i for i, reply in enumerate(replies) if matches(reply, RX[name])]
-    first = hits[0] if hits else 0
-    if not DL.Check_RXResponse(first, RX[name], False) or len(hits) < count:
-        DL.SetWindowText("Orange", "[" + name + "] not received")
-        return 0
-    DL.SetWindowText("Green", "[" + name + "] received")
-    return 1
+def answer_time():
+    # Time from the command to its answer in ms, None = no answer.
+    # A display message (61-01) can come first: listen for the answer.
+    if not only_messages():
+        return DL.nSpentTime
+    while only_messages() and not DL.bIsStopRun and watch.Elapsed.TotalMilliseconds - sent_at < timeout_ms:
+        reply = poll(100)
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    return None if only_messages() else watch.Elapsed.TotalMilliseconds - sent_at
 
 
 def read_replies():
@@ -164,6 +297,35 @@ def read_replies():
         if not reply.strip():
             break
         replies.append(" ".join(reply.upper().split()))
+
+
+def only_messages():
+    # True = no answer yet, only display messages (61-01) or "insert/swipe" notices (02-63)
+    for reply in replies:
+        if reply[30:35] not in ("61 01", "02 63"):
+            return False
+    return True
+
+
+def wait(name, limit_ms):
+    # 1 = expected reply received, 0 = not.
+    # limit_ms (Docklight limit) counts from the command, plus the pauses of the script.
+    # A display message (61-01) can come before the answer: keep listening for it.
+    while not [1 for reply in replies if reply[30:35] != "61 01" and matches(reply, RX[name])]:
+        end = sent_at + paused_ms + limit_ms
+        if only_messages():
+            end = max(end, sent_at + timeout_ms)
+        left = end - watch.Elapsed.TotalMilliseconds
+        if left <= 0 or DL.bIsStopRun:
+            DL.SetWindowText("Orange", "[" + name + "] not received")
+            return 0
+        reply = poll(max(1, int(min(100, left))))
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    DL.SetWindowText("Green", "[" + name + "] received")
+    return 1
 
 
 def log(text):
@@ -190,10 +352,14 @@ def PrintMyResult(result):
 
 
 def pause(ms):
+    global paused_ms
+    paused_ms = paused_ms + ms
     time.sleep(ms / 1000.0)
 
 
 def summary():
+    if DL.bIsStopRun and DL.fails == 0:
+        fail("Stopped by the user")
     if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:
@@ -1445,7 +1611,7 @@ if result:
     log("===================================================")
     pause(300)
     log(" Default NVM")
-    send("Default NVM")
+    send("Default NVM", True)
     result = wait("Set Parameter Response", 15000)
     pause(1000)
 
@@ -1481,7 +1647,7 @@ if result:
         result = wait("9f 33 Default Response", 3000)
 
         if readerType == "NEO2":
-            result = 0 if result else 1
+            result = 0 if result or DL.bIsStopRun else 1
 
         if not result:
             P4 = P4 + 1
@@ -1511,7 +1677,7 @@ if result:
         result = wait("9f 1b Default Response", 3000)
 
         if readerType == "NEO2":
-            result = 0 if result else 1
+            result = 0 if result or DL.bIsStopRun else 1
 
         if not result:
             P4 = P4 + 1
@@ -1523,7 +1689,7 @@ if result:
         result = wait("9f 35 Default Response", 3000)
 
         if readerType == "NEO2":
-            result = 0 if result else 1
+            result = 0 if result or DL.bIsStopRun else 1
 
         if not result:
             P4 = P4 + 1
@@ -1554,7 +1720,7 @@ if result:
             result = wait("ff fc Default Response (NEO2)", 3000)
 
         if readerType == "NEO2":
-            result = 0 if result else 1
+            result = 0 if result or DL.bIsStopRun else 1
 
         if not result:
             P4 = P4 + 1
@@ -1671,7 +1837,7 @@ if result:
             result = wait("ff f5 Default Response (NEO2)", 3000)
 
     if readerType == "NEO2":
-        result = 0 if result else 1
+        result = 0 if result or DL.bIsStopRun else 1
 
     if not result:
         P4 = P4 + 1
@@ -1746,7 +1912,7 @@ if result:
             result = wait("ff f0 Default Response (NEO2)", 3000)
 
         if readerType == "NEO2":
-            result = 0 if result else 1
+            result = 0 if result or DL.bIsStopRun else 1
 
         if not result:
             P4 = P4 + 1
@@ -1761,7 +1927,7 @@ if result:
             result = wait("df 63 Default Response (NEO2)", 3000)
 
         if readerType == "NEO2":
-            result = 0 if result else 1
+            result = 0 if result or DL.bIsStopRun else 1
 
         if not result:
             P4 = P4 + 1
@@ -1775,7 +1941,7 @@ if result:
         result = wait("df 64 Default Response (NEO2)", 3000)
 
     if readerType == "NEO2":
-        result = 0 if result else 1
+        result = 0 if result or DL.bIsStopRun else 1
 
     if not result:
         P4 = P4 + 1
@@ -1792,7 +1958,7 @@ if result:
             result = wait("df 65 Default Response (NEO2)", 3000)
 
     if readerType == "NEO2":
-        result = 0 if result else 1
+        result = 0 if result or DL.bIsStopRun else 1
 
     if not result:
         P4 = P4 + 1
@@ -1809,7 +1975,7 @@ if result:
             result = wait("df 66 Default Response (NEO2)", 3000)
 
     if readerType == "NEO2":
-        result = 0 if result else 1
+        result = 0 if result or DL.bIsStopRun else 1
 
     if not result:
         P4 = P4 + 1

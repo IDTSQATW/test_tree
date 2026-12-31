@@ -39,9 +39,33 @@ def has(pattern, data):
     return re.search(rx, data + " ") is not None
 
 
+GET_ALL_TIDS = {"Get all AIDs (03-05)": "03 05", "Get all Groups (03-07)": "03 07"}
+GET_ALL_LIMIT_MS = 700   # 03-05 / 03-07: the (first) reply must come in less than 700 ms
+
+
+def check_get_all_time(command, ms):
+    # ms = time from the command to its first reply, None = no reply. Too slow = FAIL, the test goes on.
+    text = command.replace(" ", "-") + ": "
+    if ms is None:
+        if not DL.bIsStopRun:
+            fail(text + "no reply, limit: less than %d ms" % GET_ALL_LIMIT_MS)
+    elif ms >= GET_ALL_LIMIT_MS:
+        fail(text + "reply after %d ms, limit: less than %d ms" % (ms, GET_ALL_LIMIT_MS))
+    else:
+        DL.SetWindowText("Green", text + "reply after %d ms, limit: less than %d ms" % (ms, GET_ALL_LIMIT_MS))
+
+
+def fail(text):
+    DL.fails = DL.fails + 1
+    fail_log.append(text)
+    DL.SetWindowText("Red", "***** FAIL ***** " + text)
+
+
 def step(tid, expect, label):
     # Send a TID and check the response contains the expected data (Docklight receive sequence)
-    DL.SendCommand(tid)
+    ok = DL.SendCommand(tid)
+    if tid in GET_ALL_TIDS:
+        check_get_all_time(GET_ALL_TIDS[tid], DL.nSpentTime if ok else None)
     data = " ".join(responses())
     pats = expect if isinstance(expect, list) else [expect]
     ok = True

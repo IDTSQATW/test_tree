@@ -14,6 +14,10 @@ TID:DF7D = 02 (NEO2)
 CMD:04 00 DF EE 7D 01 02
 EXR:
 
+TID:Set Data Encryption (C7-36) -- 02
+CMD:C7 36 02
+EXR:C7 00 00 00
+
 TID:Encryption Type -- AES
 CMD:C7 33
 EXR:C7 00 00 01 00

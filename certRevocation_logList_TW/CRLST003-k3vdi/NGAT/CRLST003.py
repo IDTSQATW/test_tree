@@ -1,5 +1,7 @@
 # CRLST003: converted from CRLST003.pts
+import re
 import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
@@ -43,20 +45,55 @@ RX = {
 }
 
 replies = []         # replies of the last command
+sent_at = 0          # when the last command was sent, in ms
+paused_ms = 0        # pause() time since the last command
+reply_timeout_ms = 0 # timeout of the last command (TIMEOUT: in the .txt file)
+watch = Stopwatch.StartNew()
+
+
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
 
 
 def send(name, timeout_ms, data=""):
     # Send a command and keep its replies for wait().
     # SendIOCommand is used because SendCommand can throw an error in this test.
+    global sent_at, paused_ms, reply_timeout_ms
     del replies[:]
+    drain()
+    paused_ms = 0
+    reply_timeout_ms = timeout_ms
     command = COMMANDS[name]
     for byte in data.split():
         command = command.replace("??", byte, 1)
     command = command.replace("??", "00")
     for attempt in range(2):
         try:
+            sent_at = watch.Elapsed.TotalMilliseconds
             DL.SendIOCommand("IDG", command, timeout_ms, 1)
-            read_replies()
+            elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+            if elapsed < timeout_ms:    # else NGAT still holds the previous reply
+                read_replies(elapsed)
+            listen_for_answer()
             break
         except Exception as e:
             DL.SetWindowText("Orange", "Send error on [" + name + "]: " + str(e))
@@ -68,19 +105,13 @@ def send(name, timeout_ms, data=""):
         DL.SetWindowText("Orange", "[" + name + "] no response")
 
 
-def wait(name, limit_ms, count=1):
-    # Check the replies of the last command: 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
-    hits = [i for i, reply in enumerate(replies) if matches(reply, RX[name])]
-    first = hits[0] if hits else 0
-    if not DL.Check_RXResponse(first, RX[name], False) or len(hits) < count:
-        DL.SetWindowText("Orange", "[" + name + "] not received")
-        return 0
-    DL.SetWindowText("Green", "[" + name + "] received")
-    return 1
+def add_reply(reply):
+    # A display message (61-01) is not the answer to a command
+    if reply[30:35] != "61 01":
+        replies.append(reply)
 
 
-def read_replies():
+def read_replies(elapsed):
     # Copy the replies of the last command from NGAT
     for i in range(10):
         try:
@@ -89,7 +120,55 @@ def read_replies():
             break
         if not reply.strip():
             break
-        replies.append(" ".join(reply.upper().split()))
+        add_reply(" ".join(reply.upper().split()))
+
+
+def listen_for_answer():
+    # Only display messages so far: the answer of the reader comes after them
+    while not replies and not DL.bIsStopRun:
+        if watch.Elapsed.TotalMilliseconds - sent_at >= reply_timeout_ms:
+            break
+        reply = read_frame(100)
+        if reply:
+            add_reply(reply)
+        else:
+            time.sleep(0.01)
+
+
+def only_notices():
+    # True = no final answer yet, only 02-63 (contact reader) or nothing
+    for reply in replies:
+        if reply[30:35] != "02 63":
+            return False
+    return True
+
+
+def wait(name, limit_ms, count=1):
+    # 1 = expected reply received, 0 = not. limit_ms (Docklight limit) counts from the command,
+    # plus the pauses of the script.
+    hits = []
+    checked = 0
+    while True:
+        for i in range(checked, len(replies)):
+            if matches(replies[i], RX[name]):
+                hits.append(i)
+        checked = len(replies)
+        if len(hits) >= count:
+            break
+        end = sent_at + paused_ms + limit_ms
+        if only_notices():
+            end = max(end, sent_at + reply_timeout_ms)
+        left = end - watch.Elapsed.TotalMilliseconds
+        if left <= 0 or DL.bIsStopRun:
+            DL.SetWindowText("Orange", "[" + name + "] not received")
+            return 0
+        reply = read_frame(max(1, int(min(100, left))))
+        if reply:
+            add_reply(reply)
+        else:
+            time.sleep(0.01)
+    DL.SetWindowText("Green", "[" + name + "] received")
+    return 1
 
 
 def reconnect():
@@ -122,6 +201,8 @@ def warn(text):
 
 
 def summary():
+    if DL.bIsStopRun and DL.fails == 0:
+        fail("Stopped by the user")
     if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:

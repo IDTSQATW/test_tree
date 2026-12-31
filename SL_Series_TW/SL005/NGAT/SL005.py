@@ -1,5 +1,7 @@
 # SL005
+import re
 import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
@@ -14,32 +16,166 @@ RX = {
 YES = 6
 NO = 7
 
+# Commands and timeouts (same as in SL005.txt), used if SendCommand fails
+TID_COMMANDS = {
+    "Poll On Demand": ("IDG", "01 01 01", 10000),
+    "English": ("IDG", "04 00 FF FB 01 00", 5000),
+    "English (NEO2)": ("IDG", "04 00 DF EE 38 01 00", 5000),
+    "French": ("IDG", "04 00 FF FB 01 03", 10000),
+    "French (NEO2)": ("IDG", "04 00 DF EE 38 01 03", 10000),
+    "Visa Wave Scheme": ("IDG", "01 03 FE", 10000),
+    "Visa Wave": ("IDG", "04 00 FF F8 01 02", 10000),
+    "Visa Wave (NEO2)": ("IDG", "04 00 DF EE 37 01 02", 10000),
+    "Index 00": ("IDG", "01 02 00 01 00 01", 10000),
+    "Index 01": ("IDG", "01 02 01 01 00 01", 10000),
+    "Index 02": ("IDG", "01 02 02 01 00 01", 10000),
+    "Index 03": ("IDG", "01 02 03 01 00 01", 10000),
+    "Index 04": ("IDG", "01 02 04 01 00 01", 10000),
+    "Index 05": ("IDG", "01 02 05 01 00 01", 10000),
+    "Index 06": ("IDG", "01 02 06 01 00 01", 10000),
+    "Index 07": ("IDG", "01 02 07 01 00 01", 10000),
+    "Index 08": ("IDG", "01 02 08 01 00 01", 10000),
+    "Index 09": ("IDG", "01 02 09 01 00 01", 10000),
+    "Index 0a": ("IDG", "01 02 0A 01 00 01", 10000),
+    "Index 0b": ("IDG", "01 02 0B 01 00 01", 10000),
+    "Index 0c": ("IDG", "01 02 0C 01 00 01", 10000),
+    "Index 0d": ("IDG", "01 02 0D 01 00 01", 10000),
+    "Index 0e": ("IDG", "01 02 0E 01 00 01", 10000),
+    "Index 0f": ("IDG", "01 02 0F 01 00 01", 10000),
+    "Index 10": ("IDG", "01 02 10 01 00 01", 10000),
+    "Index 11": ("IDG", "01 02 11 01 00 01", 10000),
+    "Index 12": ("IDG", "01 02 12 01 00 01", 10000),
+    "Index 13": ("IDG", "01 02 13 01 00 01", 10000),
+    "Index 14": ("IDG", "01 02 14 01 00 01", 10000),
+    "Index 15": ("IDG", "01 02 15 01 00 01", 10000),
+    "Index 16": ("IDG", "01 02 16 01 00 01", 10000),
+    "Index 17": ("IDG", "01 02 17 01 00 01", 10000),
+    "Index 18": ("IDG", "01 02 18 01 00 01", 10000),
+    "Index 19": ("IDG", "01 02 19 01 00 01", 10000),
+    "Index 1A": ("IDG", "01 02 1A 01 00 01", 10000),
+    "Index 1B": ("IDG", "01 02 1B 01 00 01", 10000),
+    "Index 1C": ("IDG", "01 02 1C 01 00 01", 10000),
+    "Index 1D": ("IDG", "01 02 1D 01 00 01", 10000),
+    "Index 1E": ("IDG", "01 02 1E 01 00 01", 10000),
+    "Index 1F": ("IDG", "01 02 1F 01 00 01", 10000),
+    "Index 20": ("IDG", "01 02 20 01 00 01", 10000),
+    "Index 21": ("IDG", "01 02 21 01 00 01", 10000),
+    "Index 22": ("IDG", "01 02 22 01 00 01", 10000),
+    "Index 23": ("IDG", "01 02 23 01 00 01", 10000),
+    "Index 24": ("IDG", "01 02 24 01 00 01", 10000),
+    "Index 25": ("IDG", "01 02 25 01 00 01", 10000),
+    "Index 26": ("IDG", "01 02 26 01 00 01", 10000),
+    "Index 27": ("IDG", "01 02 27 01 00 01", 10000),
+    "Index 28": ("IDG", "01 02 28 01 00 01", 10000),
+    "Index 29": ("IDG", "01 02 29 01 00 01", 10000),
+    "Index 2A": ("IDG", "01 02 2A 01 00 01", 10000),
+    "Index 2B": ("IDG", "01 02 2B 01 00 01", 10000),
+    "Index 2C": ("IDG", "01 02 2C 01 00 01", 10000),
+    "Index 2D": ("IDG", "01 02 2D 01 00 01", 10000),
+    "Index 2E": ("IDG", "01 02 2E 01 00 01", 10000),
+    "Index 2F": ("IDG", "01 02 2F 01 00 01", 10000),
+    "Index 30": ("IDG", "01 02 30 01 00 01", 10000),
+    "Index 31": ("IDG", "01 02 31 01 00 01", 10000),
+    "Index 32": ("IDG", "01 02 32 01 00 01", 10000),
+    "Index 33": ("IDG", "01 02 33 01 00 01", 10000),
+    "Index 34": ("IDG", "01 02 34 01 00 01", 10000),
+    "Index 35": ("IDG", "01 02 35 01 00 01", 10000),
+    "Index 36": ("IDG", "01 02 36 01 00 01", 10000),
+    "Index 37": ("IDG", "01 02 37 01 00 01", 10000),
+    "Index 38": ("IDG", "01 02 38 01 00 01", 10000),
+    "Index 39": ("IDG", "01 02 39 01 00 01", 10000),
+    "Index 3A": ("IDG", "01 02 3A 01 00 01", 10000),
+    "Index 3B": ("IDG", "01 02 3B 01 00 01", 10000),
+    "Index 3C": ("IDG", "01 02 3C 01 00 01", 10000),
+    "Index 3D": ("IDG", "01 02 3D 01 00 01", 10000),
+    "Index 3E": ("IDG", "01 02 3E 01 00 01", 10000),
+    "Index 3F": ("IDG", "01 02 3F 01 00 01", 10000),
+    "Index 40": ("IDG", "01 02 40 01 00 01", 10000),
+    "Index 41": ("IDG", "01 02 41 01 00 01", 10000),
+    "Index 42": ("IDG", "01 02 42 01 00 01", 10000),
+    "Index 43": ("IDG", "01 02 43 01 00 01", 10000),
+    "Index 44": ("IDG", "01 02 44 01 00 01", 10000),
+    "Index 45": ("IDG", "01 02 45 01 00 01", 10000),
+    "Index 46": ("IDG", "01 02 46 01 00 01", 10000),
+    "Index 47": ("IDG", "01 02 47 01 00 01", 10000),
+    "Index 48": ("IDG", "01 02 48 01 00 01", 10000),
+    "Index 49": ("IDG", "01 02 49 01 00 01", 10000),
+    "Index 4A": ("IDG", "01 02 4A 01 00 01", 10000),
+    "Index 4B": ("IDG", "01 02 4B 01 00 01", 10000),
+    "Index 4C": ("IDG", "01 02 4C 01 00 01", 10000),
+    "Index 4D": ("IDG", "01 02 4D 01 00 01", 10000),
+    "Index 4E": ("IDG", "01 02 4E 01 00 01", 10000),
+}
+
 replies = []         # replies of the last command
+sent_at = 0          # when the last command was sent, in ms
+paused_ms = 0        # pause() time since the last command
+reply_timeout_ms = 0 # timeout of the last command (TIMEOUT: in the .txt file)
+watch = Stopwatch.StartNew()
+
+
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
 
 
 def send(name):
     # Send a command of the .txt file and keep its replies for wait()
+    global sent_at, paused_ms, reply_timeout_ms
     del replies[:]
-    ok = DL.SendCommand(name)
+    drain()
+    protocol, body, reply_timeout_ms = TID_COMMANDS.get(name, ("", "", 0))
+    paused_ms = 0
+    sent_at = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(name)
+        elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+        # NGAT "Time Spent": without the time to reconnect the reader and the work of NGAT, 0 is valid
+        if ok and 0 <= DL.nSpentTime <= elapsed:
+            elapsed = DL.nSpentTime
+        sent_at = max(sent_at, watch.Elapsed.TotalMilliseconds - (elapsed if ok else reply_timeout_ms))
+    except Exception as e:
+        if DL.bIsStopRun or not body:
+            raise
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + name + ") failed (" + str(e) + "), sent with SendIOCommand")
+        sent_at = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand(protocol, body, reply_timeout_ms, 1)
+        elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = elapsed < reply_timeout_ms
     if ok:
-        read_replies()
-    else:
+        read_replies(elapsed)
+    listen_for_answer()
+    if not replies:
         DL.SetWindowText("Orange", "[" + name + "] no response")
 
 
-def wait(name, limit_ms, count=1):
-    # Check the replies of the last command: 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
-    hits = [i for i, reply in enumerate(replies) if matches(reply, RX[name])]
-    first = hits[0] if hits else 0
-    if not DL.Check_RXResponse(first, RX[name], False) or len(hits) < count:
-        DL.SetWindowText("Orange", "[" + name + "] not received")
-        return 0
-    DL.SetWindowText("Green", "[" + name + "] received")
-    return 1
+def add_reply(reply):
+    # A display message (61-01) is not the answer to a command
+    if reply[30:35] != "61 01":
+        replies.append(reply)
 
 
-def read_replies():
+def read_replies(elapsed):
     # Copy the replies of the last command from NGAT
     for i in range(10):
         try:
@@ -48,7 +184,55 @@ def read_replies():
             break
         if not reply.strip():
             break
-        replies.append(" ".join(reply.upper().split()))
+        add_reply(" ".join(reply.upper().split()))
+
+
+def listen_for_answer():
+    # Only display messages so far: the answer of the reader comes after them
+    while not replies and not DL.bIsStopRun:
+        if watch.Elapsed.TotalMilliseconds - sent_at >= reply_timeout_ms:
+            break
+        reply = read_frame(100)
+        if reply:
+            add_reply(reply)
+        else:
+            time.sleep(0.01)
+
+
+def only_notices():
+    # True = no final answer yet, only 02-63 (contact reader) or nothing
+    for reply in replies:
+        if reply[30:35] != "02 63":
+            return False
+    return True
+
+
+def wait(name, limit_ms, count=1):
+    # 1 = expected reply received, 0 = not. limit_ms (Docklight limit) counts from the command,
+    # plus the pauses of the script.
+    hits = []
+    checked = 0
+    while True:
+        for i in range(checked, len(replies)):
+            if matches(replies[i], RX[name]):
+                hits.append(i)
+        checked = len(replies)
+        if len(hits) >= count:
+            break
+        end = sent_at + paused_ms + limit_ms
+        if only_notices():
+            end = max(end, sent_at + reply_timeout_ms)
+        left = end - watch.Elapsed.TotalMilliseconds
+        if left <= 0 or DL.bIsStopRun:
+            DL.SetWindowText("Orange", "[" + name + "] not received")
+            return 0
+        reply = read_frame(max(1, int(min(100, left))))
+        if reply:
+            add_reply(reply)
+        else:
+            time.sleep(0.01)
+    DL.SetWindowText("Green", "[" + name + "] received")
+    return 1
 
 
 def log(text):
@@ -75,10 +259,14 @@ def PrintMyResult(result):
 
 
 def pause(ms):
+    global paused_ms
+    paused_ms = paused_ms + ms
     time.sleep(ms / 1000.0)
 
 
 def summary():
+    if DL.bIsStopRun and DL.fails == 0:
+        fail("Stopped by the user")
     if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:

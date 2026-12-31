@@ -9,6 +9,11 @@ Key='0123456789abcdeffedcba9876543210'
 MacKey='0123456789abcdeffedcba9876543210'
 PAN=''
 strKey = '0123456789ABCDEFFEDCBA9876543210'
+Checked = 0          # replies checked: 60-10, 60-11 and 60-12 = 3
+
+def fail(text):
+	DL.fails = DL.fails + 1
+	DL.SetWindowText("Red", text)
 
 # Check project has LCD or not
 readertype = DL.ShowMessageBox("", "Does the project has LCD?", 0)
@@ -88,6 +93,7 @@ if (Result):
 			if (Result):
 				Result = DL.Check_StringAB(alldata, 'DF EE 12')
 			if (Result):
+				Checked = Checked + 1
 				ksn = DL.GetTLV(alldata,"DFEE12")	
 		
 				mask57 = DL.GetTLV(alldata,"57", 0)
@@ -107,26 +113,26 @@ if (Result):
 				if Result == True and DL.Check_StringAB(alldata, '57 A1 11'):
 					DL.SetWindowText("blue", "Tag 57_Mask: PASS")
 				else:
-					DL.SetWindowText("red", "Tag 57_Mask: FAIL")
+					fail("Tag 57_Mask: FAIL")
 			
 				Result = DL.Check_StringAB(dec57, '57 11 47 61 73 90 01 01 00 10 D2 01 22 01 01 23 45 67 89 00 00 00 00 00')
 				if Result == True and DL.Check_StringAB(alldata, '57 C1 18'):
 					DL.SetWindowText("blue", "Tag 57_Enc: PASS")
 				else:
-					DL.SetWindowText("red", "Tag 57_Enc: FAIL")
+					fail("Tag 57_Enc: FAIL")
 
 			# Tag 5A
 				Result = DL.Check_StringAB(mask5A, '47 61 CC CC CC CC 00 10')
 				if Result == True and DL.Check_StringAB(alldata, '5A A1 08'):
 					DL.SetWindowText("blue", "Tag 5A_Mask: PASS")
 				else:
-					DL.SetWindowText("red", "Tag 5A_Mask: FAIL")
+					fail("Tag 5A_Mask: FAIL")
 			
 				Result = DL.Check_StringAB(dec5A, '5A 08 47 61 73 90 01 01 00 10 00 00 00 00 00 00')
 				if Result == True and DL.Check_StringAB(alldata, '5A C1 10'):
 					DL.SetWindowText("blue", "Tag 5A_Enc: PASS")
 				else:
-					DL.SetWindowText("red", "Tag 5A_Enc: FAIL")
+					fail("Tag 5A_Enc: FAIL")
 			
 			# TagList (default)
 				Result = DL.Check_StringAB(alldata, '5F34')
@@ -153,17 +159,17 @@ if (Result):
 				if (Result):
 					Result = DL.Check_StringAB(alldata, '9F1E')
 				if Result == False:
-					DL.SetWindowText("Red", "Default Tags List: FAIL")
+					fail("Default Tags List: FAIL")
 			
 			# Tags 9F39/ FFEE01/ DFEE26
 				if Tag9F39 != "05": 
-					DL.SetWindowText("Red", "Tag 9F39: FAIL")
+					fail("Tag 9F39: FAIL")
 		
 				if TagFFEE01 != "DFEE300101": 
-					DL.SetWindowText("Red", "Tag FFEE01: FAIL")
+					fail("Tag FFEE01: FAIL")
 		
 				if TagDFEE26 != "E000": 
-					DL.SetWindowText("Red", "Tag DFEE26: FAIL")
+					fail("Tag DFEE26: FAIL")
 
 		# cmd 60-11					
 		if  CTresultcode == "0010":
@@ -184,6 +190,7 @@ if (Result):
 					if (Result):
 						Result = DL.Check_StringAB(alldata, 'DF EE 12')
 					if (Result):
+						Checked = Checked + 1
 						ksn = DL.GetTLV(alldata,"DFEE12")	
 						
 						Tag9F39 = DL.GetTLV(alldata,"9F39")
@@ -295,17 +302,17 @@ if (Result):
 						if (Result):
 							Result = DL.Check_StringAB(alldata, 'DFEE51')	
 						if Result == False:
-							DL.SetWindowText("Red", "Default Tags List: FAIL")
+							fail("Default Tags List: FAIL")
 					
 						# Tags 9F39/ FFEE01/ DFEE26
 						if Tag9F39 != "05": 
-							DL.SetWindowText("Red", "Tag 9F39: FAIL")
+							fail("Tag 9F39: FAIL")
 				
 						if TagFFEE01 != "DFEE300101": 
-							DL.SetWindowText("Red", "Tag FFEE01: FAIL")
+							fail("Tag FFEE01: FAIL")
 				
 						if TagDFEE26 != "E000": 
-							DL.SetWindowText("Red", "Tag DFEE26: FAIL")
+							fail("Tag DFEE26: FAIL")
 						
 		# cmd 60-12
 		if  CTresultcode == "0004":
@@ -326,6 +333,7 @@ if (Result):
 					if (Result):
 						Result = DL.Check_StringAB(alldata, 'DF EE 25')
 					if (Result):
+						Checked = Checked + 1
 						ksn = DL.GetTLV(alldata,"DFEE12")
 						
 						Tag9F39 = DL.GetTLV(alldata,"9F39")
@@ -367,14 +375,23 @@ if (Result):
 						if (Result):
 							Result = DL.Check_StringAB(alldata, '9F53')		
 						if Result == False:
-							DL.SetWindowText("Red", "Default Tags List: FAIL")
+							fail("Default Tags List: FAIL")
 							
 						# Tags 9F39/ FFEE01/ DFEE26
 						if Tag9F39 != "05": 
-							DL.SetWindowText("Red", "Tag 9F39: FAIL")
+							fail("Tag 9F39: FAIL")
 				
 						if TagFFEE01 != "DFEE300101": 
-							DL.SetWindowText("Red", "Tag FFEE01: FAIL")
+							fail("Tag FFEE01: FAIL")
 				
 						if TagDFEE26 != "E000": 
-							DL.SetWindowText("Red", "Tag DFEE26: FAIL")			
+							fail("Tag DFEE26: FAIL")
+
+# A step that failed before the tag checks ends here with less than 3 checked replies
+if Checked != 3:
+	fail("Only " + str(Checked) + " of 3 replies (60-10, 60-11, 60-12) were checked: FAIL")
+
+if(0 < (DL.fails + DL.warnings)):
+	DL.setText("RED", "[Test Result] - Fail\r\n Warning:" +str(DL.warnings)+"\r\n Fail:" + str(DL.fails))
+else:
+	DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0" )

@@ -5,6 +5,7 @@
 import sys
 import time
 import re
+from System.Diagnostics import Stopwatch
 RetOfStep = True
 Result= True
 
@@ -17,6 +18,24 @@ HDR = "56 69 56 4F 74 65 63 68 32 00"
 fail_log = []   # failed items, shown in the final summary
 TOTAL_ROUNDS = 5
 rounds = [0]
+replies = []     # replies of the last command
+sent_at = 0      # when the last command was sent, in ms
+watch = Stopwatch.StartNew()
+# Commands and timeouts (same as in the .txt file), used only if SendCommand fails
+COMMANDS = {
+    "Set default config": ("04 09", 10000),
+    "Poll on Demand": ("01 01 01", 2000),
+    "Burst Off": ("04 00 FF F7 01 00", 2000),
+    "Burst Off (NEO2)": ("04 00 DF EE 7E 01 00", 2000),
+    "02-40": ("02 40 0A 9F 02 06 00 00 00 00 02 00 9C 01 00 DF EF 37 01 02", 10000),
+    "MC_priority = FF (highest)": ("04 02 DF EE 2D 01 80 9F 06 07 A0 00 00 00 04 10 10 DF EE 4B 01 01 DF EE 2E 01 10 DF EE 53 01 02 DF EE 54 0F 02 00 80 02 01 80 02 09 80 02 17 80 02 20 80 DF EE 59 01 02 DF EE 4D 01 74 DF EC 62 01 FF", 2000),
+    "MC_priority = 00 (lowest)": ("04 02 DF EE 2D 01 80 9F 06 07 A0 00 00 00 04 10 10 DF EE 4B 01 01 DF EE 2E 01 10 DF EE 53 01 02 DF EE 54 0F 02 00 80 02 01 80 02 09 80 02 17 80 02 20 80 DF EE 59 01 02 DF EE 4D 01 74 DF EC 62 01 00", 2000),
+    "MC_priority = 05": ("04 02 DF EE 2D 01 80 9F 06 07 A0 00 00 00 04 10 10 DF EE 4B 01 01 DF EE 2E 01 10 DF EE 53 01 02 DF EE 54 0F 02 00 80 02 01 80 02 09 80 02 17 80 02 20 80 DF EE 59 01 02 DF EE 4D 01 74 DF EC 62 01 05", 2000),
+    "VISA_priority = FF (highest)": ("04 02 DF EE 2D 01 90 9F 06 07 A0 00 00 00 03 10 10 DF EE 4B 01 01 DF EE 4D 01 14 DF EE 2E 01 10 DF EE 54 0C 03 00 90 03 01 90 03 20 90 03 09 90 DF EE 59 01 03 DF EC 62 01 FF", 2000),
+    "VISA_priority = 00 (lowest)": ("04 02 DF EE 2D 01 90 9F 06 07 A0 00 00 00 03 10 10 DF EE 4B 01 01 DF EE 4D 01 14 DF EE 2E 01 10 DF EE 54 0C 03 00 90 03 01 90 03 20 90 03 09 90 DF EE 59 01 03 DF EC 62 01 00", 2000),
+    "VISA_priority = 02": ("04 02 DF EE 2D 01 90 9F 06 07 A0 00 00 00 03 10 10 DF EE 4B 01 01 DF EE 4D 01 14 DF EE 2E 01 10 DF EE 54 0C 03 00 90 03 01 90 03 20 90 03 09 90 DF EE 59 01 03 DF EC 62 01 02", 2000),
+    "VISA_priority = not configured": ("04 02 DF EE 2D 01 90 9F 06 07 A0 00 00 00 03 10 10 DF EE 4B 01 01 DF EE 4D 01 14 DF EE 2E 01 10 DF EE 54 0C 03 00 90 03 01 90 03 20 90 03 09 90 DF EE 59 01 03", 2000),
+}
 
 
 def responses():
@@ -41,10 +60,63 @@ def has(pattern, data):
     return re.search(rx, data + " ") is not None
 
 
+def poll(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:                   # Stop button: GetResponse only returns "STOPPED BY USER!"
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def send(tid):
+    # Send a TID and keep its replies for wait()
+    global sent_at
+    for i in range(20):                 # frames that arrived before this command do not count
+        if not poll(50):
+            break
+    del replies[:]
+    sent_at = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(tid)
+    except Exception as e:
+        # SendCommand can throw after frames were read with GetResponse: send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "), sent with SendIOCommand")
+        body, timeout = COMMANDS[tid]
+        sent_at = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand("IDG", body, timeout, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - sent_at < timeout
+    if ok:
+        replies.extend(responses())
+
+
+def wait(pattern, limit_ms):
+    # True if the pattern arrives within limit_ms after the command.
+    # A display message (61-01) can arrive before the reply: keep listening until the Docklight limit.
+    while not has(pattern, " ".join(replies)):
+        left = sent_at + limit_ms - watch.Elapsed.TotalMilliseconds
+        if left <= 0 or DL.bIsStopRun:
+            return False
+        reply = poll(max(1, int(min(100, left))))
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    return True
+
+
 def step(tid, expect, label=None):
     # Send a TID and check the response contains HDR + expect
-    DL.SendCommand(tid)
-    ok = has(HDR + " " + expect, " ".join(responses()))
+    send(tid)
+    ok = wait(HDR + " " + expect, COMMANDS[tid][1])
     name = label if label else expect
     if ok:
         DL.SetWindowText("Green", "[" + name + "] received")
@@ -76,8 +148,9 @@ def setup(title, tid, expect):
         setup_fail(title)
 
 
-def card(title, prompt, tid, checks, last=False):
+def card(title, prompt, tid, checks, limits, last=False):
     # One card tap: message box, send the TID, check all expected patterns
+    # limits: Docklight limit of each check in ms; Docklight starts to wait 1 s after the command
     global result
     if not result:
         return
@@ -86,9 +159,13 @@ def card(title, prompt, tid, checks, last=False):
     DL.SetWindowText("Blue", "==================== [%d/%d] %s ====================" % (rounds[0], TOTAL_ROUNDS, title))
     try:
         DL.ShowMessageBox("Card", prompt, 0)
-        DL.SendCommand(tid)
-        data = " ".join(responses())
-        missing = [name for name, pat in checks if not has(pat, data)]
+        send(tid)
+        missing = []
+        limit = 1000
+        for (name, pat), ms in zip(checks, limits):
+            limit += ms
+            if missing or not wait(pat, limit):
+                missing.append(name)
         for name in missing:
             DL.SetWindowText("Red", name + ": FAIL")
         if missing:
@@ -122,7 +199,7 @@ setup("Poll on Demand", "Poll on Demand", "01 00")
 setup("Burst Off", "Burst Off" + sfx, "04 00")
 
 # ---- Default setting: VISA is selected
-card("02-40 default setting", "Click OK --> Tapped #474-2 card", "02-40", [RESP_02, TAG84_VISA])
+card("02-40 default setting", "Click OK --> Tapped #474-2 card", "02-40", [RESP_02, TAG84_VISA], (5000, 5000))
 
 # ---- Terminal AID priority (DFEC62): MC setting, VISA setting, AID that must be selected
 CASES = [
@@ -135,7 +212,7 @@ for i, (mc, visa, tag84) in enumerate(CASES):
     setup(mc, mc, "04 00")
     setup(visa, visa, "04 00")
     card("02-40 " + mc + ", " + visa, "Click OK --> Tapped #474-2 card", "02-40",
-         [RESP_02, tag84], last=(i == len(CASES) - 1))
+         [RESP_02, tag84], (8000, 8000), last=(i == len(CASES) - 1))
 
 # ---------------- Result ----------------
 DL.SetWindowText("Black", "")

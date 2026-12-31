@@ -5,6 +5,7 @@
 import sys
 import time
 import re
+from System.Diagnostics import Stopwatch
 RetOfStep = True
 Result= True
 
@@ -19,18 +20,92 @@ TOTAL_ROUNDS = 4
 rounds = [0]
 
 
-def responses():
-    # All responses received for the last command, as "XX XX ..." strings
-    out = []
+# Commands and timeouts (same as in EC103.txt), used if SendCommand fails
+TID_COMMANDS = {
+    "04-09": ("IDG", "04 09", 5000),
+    "burst mode off": ("IDG", "04 00 FF F7 01 00", 2000),
+    "Poll On Demand": ("IDG", "01 01 01", 2000),
+    "Auto Poll": ("IDG", "01 01 00", 2000),
+    "90-12": ("IDG", "90 12 01 54 4F 4B 45 4E 5F 53 59 4D 43 4F 54 45 43 48 31", 2000),
+    "02-40": ("IDG", "02 40 0A 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20", 10000),
+    "03-40": ("IDG", "03 40", 8000),
+    "TTQ = 20 00 40 00": ("IDG", "04 03 FF E4 01 06 9F 15 02 00 00 9F 16 0F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 9F 1C 08 00 00 00 00 00 00 00 00 9F 40 05 60 00 00 10 01 9F 4E 1E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF F2 08 30 30 30 30 30 30 30 30 9F 53 01 00 9C 01 00 5F 2A 02 08 40 5F 36 01 02 9F 02 06 00 00 00 00 00 01 9F 03 06 00 00 00 00 00 00 9F 09 02 00 02 9F 1A 02 08 40 9F 1B 04 00 00 17 70 9F 33 03 00 08 E8 9F 35 01 22 9F 66 04 20 00 40 00 DF 64 01 00 FF F0 03 02 00 00 FF F1 06 00 00 00 01 00 00 FF F4 03 01 00 01 FF F5 06 00 00 00 00 80 00", 2000),
+}
+
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
+
+
+frames = []          # replies of the last command, without display messages
+watch = Stopwatch.StartNew()
+
+
+def add_frame(reply):
+    # 61-01 (display message) and 02-63 (contact reader) come before the answer: skip them
+    if reply[30:35] not in ("61 01", "02 63"):
+        frames.append(reply)
+
+
+def exchange(tid):
+    # Send a TID and keep its reply. True = answered within its TIMEOUT
+    del frames[:]
+    drain()
+    protocol, body, timeout_ms = TID_COMMANDS.get(tid, ("", "", 0))
+    sent_at = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(tid)
+        if ok:
+            sent_at = max(sent_at, watch.Elapsed.TotalMilliseconds - DL.nSpentTime)
+    except Exception as e:
+        if DL.bIsStopRun or not body:
+            raise
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "), sent with SendIOCommand")
+        sent_at = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand(protocol, body, timeout_ms, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - sent_at < timeout_ms
+    if not ok:
+        return False
     for i in range(10):
         try:
-            r = DL.Get_RXResponse(i)
+            reply = str(DL.Get_RXResponse(i) or "")
         except Exception:
             break
-        if r is None or str(r).strip() == "":
+        if not reply.strip():
             break
-        out.append(" ".join(str(r).upper().split()))
-    return out
+        add_frame(" ".join(reply.upper().split()))
+    while not frames and not DL.bIsStopRun and watch.Elapsed.TotalMilliseconds - sent_at < timeout_ms:
+        reply = read_frame(100)
+        if reply:
+            add_frame(reply)
+        else:
+            time.sleep(0.01)
+    return len(frames) > 0
+
+
+def responses():
+    # All replies of the last command, as "XX XX ..." strings
+    return list(frames)
 
 
 def has(pattern, data):
@@ -43,7 +118,7 @@ def has(pattern, data):
 
 def step(tid, expect, label=None):
     # Send a TID and check the response contains HDR + expect
-    DL.SendCommand(tid)
+    exchange(tid)
     ok = has(HDR + " " + expect, " ".join(responses()))
     name = label if label else expect
     if ok:
@@ -86,7 +161,7 @@ def card(title, prompt, tid, checks, last=False):
     DL.SetWindowText("Blue", "==================== [%d/%d] %s ====================" % (rounds[0], TOTAL_ROUNDS, title))
     try:
         DL.ShowMessageBox("Card", prompt, 0)
-        DL.SendCommand(tid)
+        exchange(tid)
         data = " ".join(responses())
         missing = [name for name, pat in checks if not has(pat, data)]
         for name in missing:
@@ -149,6 +224,9 @@ if DL.fails == 0 and result:
 else:
     DL.SetWindowText("Red", "Result = FAILED")
 
+if DL.bIsStopRun and DL.fails == 0:
+    DL.fails = 1
+    DL.SetWindowText("Red", "***** FAIL ***** Stopped by the user")
 if (0 < (DL.fails + DL.warnings)):
     msg = "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails)
     if fail_log:

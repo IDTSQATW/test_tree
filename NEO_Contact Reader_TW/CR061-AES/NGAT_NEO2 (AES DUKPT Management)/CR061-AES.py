@@ -190,6 +190,15 @@ if (Result):
 									DL.fails=DL.fails+1
 									DL.SetWindowText("Red", "Tag DFEE26: FAIL")
 
+# Always restore the default mask, other scripts need it
+RestoreOK = False
+RetOfStep = DL.SendCommand('DFEE1D--04 04 2A 0C 31 (default)')
+if (RetOfStep):
+	RestoreOK = DL.Check_RXResponse("C7 00 00 00")
+if RestoreOK == False:
+	DL.fails=DL.fails+1
+	DL.SetWindowText("Red", "DFEE1D--04 04 2A 0C 31 (default): FAIL")
+
 if readermodel == 1:
 	RetOfStep = DL.SendCommand('0105 default (VP3350)')
 	if (RetOfStep):

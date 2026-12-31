@@ -6,6 +6,7 @@
 import sys
 import time
 import re
+from System.Diagnostics import Stopwatch
 RetOfStep = True
 Result= True
 
@@ -18,18 +19,89 @@ HDR = "56 69 56 4F 74 65 63 68 32 00"
 fail_log = []   # failed items, shown in the final summary
 
 
-def responses():
-    # All responses received for the last command, as "XX XX ..." strings
-    out = []
+# Commands and timeouts (same as in PM002-1.txt), used if SendCommand fails
+TID_COMMANDS = {
+    "18-01 Ping": ("IDG", "18 01", 3000),
+    "F0-00 Set PMC Status (05 idle/ 14 sleep/ sec)": ("IDG", "F0 00 05 14 00", 3000),
+    "F0-00 Set PMC Status (01 idle/ 01 sleep/ min)": ("IDG", "F0 00 01 01 03", 3000),
+    "F0-01 Get PMC Status": ("IDG", "F0 01", 3000),
+    "04-09": ("IDG", "04 09", 2000),
+}
+
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
+
+
+frames = []          # replies of the last command, without display messages
+watch = Stopwatch.StartNew()
+
+
+def add_frame(reply):
+    # 61-01 (display message) and 02-63 (contact reader) come before the answer: skip them
+    if reply[30:35] not in ("61 01", "02 63"):
+        frames.append(reply)
+
+
+def exchange(tid):
+    # Send a TID and keep its reply. True = answered within its TIMEOUT
+    del frames[:]
+    drain()
+    protocol, body, timeout_ms = TID_COMMANDS.get(tid, ("", "", 0))
+    sent_at = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(tid)
+        if ok:
+            sent_at = max(sent_at, watch.Elapsed.TotalMilliseconds - DL.nSpentTime)
+    except Exception as e:
+        if DL.bIsStopRun or not body:
+            raise
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "), sent with SendIOCommand")
+        sent_at = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand(protocol, body, timeout_ms, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - sent_at < timeout_ms
+    if not ok:
+        return False
     for i in range(10):
         try:
-            r = DL.Get_RXResponse(i)
+            reply = str(DL.Get_RXResponse(i) or "")
         except Exception:
             break
-        if r is None or str(r).strip() == "":
+        if not reply.strip():
             break
-        out.append(" ".join(str(r).upper().split()))
-    return out
+        add_frame(" ".join(reply.upper().split()))
+    while not frames and not DL.bIsStopRun and watch.Elapsed.TotalMilliseconds - sent_at < timeout_ms:
+        reply = read_frame(100)
+        if reply:
+            add_frame(reply)
+        else:
+            time.sleep(0.01)
+    return len(frames) > 0
+
+
+def responses():
+    # All replies of the last command, as "XX XX ..." strings
+    return list(frames)
 
 
 def has(pattern, data):
@@ -43,7 +115,7 @@ def has(pattern, data):
 def step(tid, expect, label=None):
     # Send a TID and check the response contains HDR + expect
     # (no extra pause after the step: power-management timing follows the Docklight pauses)
-    DL.SendCommand(tid)
+    exchange(tid)
     ok = has(HDR + " " + expect, " ".join(responses()))
     name = label if label else expect
     if ok:
@@ -55,7 +127,7 @@ def step(tid, expect, label=None):
 
 def step_none(tid, expect, label=None):
     # Send a TID and check the reader does NOT answer (it should be asleep / powered off)
-    DL.SendCommand(tid)
+    exchange(tid)
     got = has(HDR + " " + expect, " ".join(responses()))
     name = label if label else expect
     if got:
@@ -83,7 +155,7 @@ def run_steps(phase, steps):
                 DL.SetWindowText("Black", s[2])
             time.sleep(s[1] / 1000.0)
         elif kind == "send":
-            DL.SendCommand(s[1])
+            exchange(s[1])
         else:
             title, tid, rxname = s[1], s[2], s[3]
             section(title)
@@ -142,7 +214,7 @@ result = True
 
 # Ping the reader first (Docklight does not check this response), then wait 3 s
 section("18-01 Ping")
-DL.SendCommand(PING)
+exchange(PING)
 time.sleep(3)
 
 for i, (phase, steps) in enumerate(PHASES):
@@ -163,7 +235,7 @@ for i, (phase, steps) in enumerate(PHASES):
 # 04-09 at the end (always sent, response not checked, like Docklight)
 section("04-09")
 try:
-    DL.SendCommand("04-09")
+    exchange("04-09")
 except Exception as e:
     DL.SetWindowText("Red", "Script error: " + str(e))
 time.sleep(2)
@@ -176,6 +248,9 @@ if DL.fails == 0 and result:
 else:
     DL.SetWindowText("Red", "Result = FAILED")
 
+if DL.bIsStopRun and DL.fails == 0:
+    DL.fails = 1
+    DL.SetWindowText("Red", "***** FAIL ***** Stopped by the user")
 if (0 < (DL.fails + DL.warnings)):
     msg = "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails)
     if fail_log:

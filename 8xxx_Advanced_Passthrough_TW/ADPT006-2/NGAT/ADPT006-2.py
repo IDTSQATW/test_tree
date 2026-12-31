@@ -26,7 +26,52 @@ RX = {
 
 replies = []         # replies of the last command
 spent_ms = 0         # response time of the last command
+HEADER = "56 69 56 4F 74 65 63 68 32 00"
+after_message = False   # True: a display message (61-01) came before the reply
 watch = Stopwatch.StartNew()
+
+
+def get_frames(ms):
+    # Frames that arrive without a new command. No log in here: the time is measured.
+    if DL.bIsStopRun:
+        return []
+    try:
+        data = "".join(str(DL.GetResponse(ms) or "").upper().split())
+    except Exception:
+        data = ""
+    frames = []
+    for part in data.split(HEADER.replace(" ", ""))[1:]:
+        frames.append(HEADER + " " + " ".join(part[k:k + 2] for k in range(0, len(part), 2)))
+    return frames
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for k in range(20):
+        frames = get_frames(50)
+        if not frames:
+            break
+        for frame in frames:
+            DL.SetWindowText("Black", "RX data (before the command): " + frame)
+
+
+def read_on(start, timeout_ms):
+    # If only a display message (61-01) came, read the reply of the command at once.
+    # The time is measured from the start of the command, so it is never shorter than the real time.
+    global spent_ms, after_message
+    after_message = False
+    if not replies or [reply for reply in replies if not reply.startswith(HEADER + " 61 ")]:
+        return
+    after_message = True
+    first = len(replies)
+    late = []
+    while not late and watch.Elapsed.TotalMilliseconds - start < timeout_ms and not DL.bIsStopRun:
+        frames = get_frames(20)
+        spent_ms = watch.Elapsed.TotalMilliseconds - start
+        replies.extend(frames)
+        late = [frame for frame in frames if not frame.startswith(HEADER + " 61 ")]
+    for reply in replies[first:]:
+        DL.SetWindowText("Black", "RX data: " + reply)
 
 
 def send(name, command, timeout_ms):
@@ -39,17 +84,17 @@ def send(name, command, timeout_ms):
         DL.SetWindowText("Orange", "SendCommand(%s) failed (%s): command sent directly" % (name, e))
         send_block(name, command, timeout_ms)
         return
-    keep_replies(name, start, answered)
+    keep_replies(name, start, answered, timeout_ms)
 
 
 def send_block(name, command, timeout_ms):
     # Send a command directly (used when NGAT cannot run the name)
     start = now_ms()
     DL.SendIOCommand("IDG", command, timeout_ms, 1)
-    keep_replies(name, start, now_ms() - start < timeout_ms)
+    keep_replies(name, start, now_ms() - start < timeout_ms, timeout_ms)
 
 
-def keep_replies(name, start, answered):
+def keep_replies(name, start, answered, timeout_ms):
     # Copy the replies from NGAT. Without an answer NGAT still holds the previous replies.
     global spent_ms
     spent_ms = now_ms() - start
@@ -65,16 +110,19 @@ def keep_replies(name, start, answered):
             replies.append(reply)
     if not replies:
         DL.SetWindowText("Orange", "[" + name + "] no response")
+    read_on(start, timeout_ms)
 
 
 def wait(name, limit_ms):
     # Check the replies of the last command: 1 = expected reply received in time, 0 = not
     hits = [i for i, reply in enumerate(replies) if RX[name] in reply]
-    if not hits or not DL.Check_RXResponse(hits[0], RX[name], False):
+    if not hits or (not after_message and not DL.Check_RXResponse(hits[0], RX[name], False)):
         DL.SetWindowText("Orange", "[" + name + "] not received")
         return 0
     if spent_ms > limit_ms:
         DL.SetWindowText("Red", "[%s] received in %d ms, limit %d ms => too slow" % (name, spent_ms, limit_ms))
+        if after_message:
+            DL.SetWindowText("Black", "A display message (61-01) came first, the time includes the NGAT time for it: run the script again")
         return 0
     DL.SetWindowText("Green", "[%s] received in %d ms (limit %d ms)" % (name, spent_ms, limit_ms))
     return 1
@@ -112,6 +160,7 @@ def test_card(card):
     if not wait("Pass-Through, Start", 300):
         return 0
     DL.ShowMessageBox("Advanced PassThrough", "Place FeliCa Lite-S card --> Click OK", 0)
+    drain()
 
     log("--- Polling Felica Card")
     send("Polling Felica Card", "2C 44 05 00 FF FF 01 01", 1000)
@@ -140,6 +189,7 @@ DL.SetWindowText("Blue", "TEST CASE: ADPT006-2")
 card = ask_card()
 if card:
     log("--- Card selected: " + card)
+    drain()
     result = test_card(card)
     log("--- Pass-Through Mode, Stop")
     send("Pass-Through Mode, Stop", "2C 01 00", 5000)

@@ -5,6 +5,7 @@
 import sys
 import time
 import re
+from System.Diagnostics import Stopwatch
 RetOfStep = True
 Result= True
 
@@ -17,18 +18,95 @@ HDR = "56 69 56 4F 74 65 63 68 32 00"
 fail_log = []   # failed items, shown in the final summary
 
 
-def responses():
-    # All responses received for the last command, as "XX XX ..." strings
-    out = []
+# Commands and timeouts (same as in ECA13-3.txt), used if SendCommand fails
+TID_COMMANDS = {
+    "Erase All Keys": ("IDG", "83 00", 2000),
+    "1-use AES to encrypt (C7-32)": ("IDG", "C7 32 01", 2000),
+    "Get account DUKPT encryption type (C7-33)": ("IDG", "C7 33", 2000),
+    "Load Plaintext KPK Component (the 1st)": ("IDG", "80 00 30 39 36 46 31 35 35 37 37 45 39 41 44 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 30 30 38 30 45 30 39 46 43 39 35 35 45 36 33 43 32 45 43 43 30 42 34 39 44 42 46 35 31 37 36 36 42 32 41 39 34 34 33 37 32 37 35 39 30 32 33 30 32 32 30 32 32 33 34 39 38 37 31 32 30 32 33 34 30 30 30 30 30 30 30 30", 2000),
+    "Load Plaintext KPK Component (the last)": ("IDG", "80 00 31 32 45 43 36 30 30 37 37 45 39 41 44 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 30 30 38 30 31 44 31 45 36 30 44 36 45 32 46 38 44 31 44 36 32 34 42 44 34 34 36 42 43 39 33 31 34 33 33 41 30 33 33 36 33 31 30 34 35 36 37 38 32 37 37 30 32 33 41 39 39 37 31 32 36 32 33 34 30 30 30 30 30 30 30 30", 2000),
+    "Load KPK": ("IDG", "80 01 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 46 41 42 44 39 44 34 32 37 34 31 30 42 36 46 41 35 45 44 33 42 37 36 41 44 37 46 41 45 38 45 33 31 36 30 32 31 33 42 46 44 38 31 31 38 32 32 33 38 31 38 41 45 43 46 30 43 44 41 44 42 31 39 41 42 45 39 37 41 41 32 43", 2000),
+    "Load DUKPT key (key index 5)": ("IDG", "81 00 05 41 30 31 31 32 44 30 54 45 30 30 4E 30 31 30 30 4B 53 31 38 36 32 39 39 34 39 30 31 32 43 30 30 30 34 36 30 30 30 30 31 37 39 46 43 30 31 36 44 31 34 46 34 35 42 39 41 33 37 46 37 32 42 44 35 41 35 37 37 41 43 35 33 34 37 36 42 31 35 35 34 32 45 39 42 39 30 46 35 36 32 46 36 37 36 35 30 45 46 35 33 43 34 44 39 45 42 41 36 39 35 39 46", 2000),
+    "Data Encryption Enable (C7-36)": ("IDG", "C7 36 03", 2000),
+    "Auto Poll": ("IDG", "01 01 00", 2000),
+    "burst mode off": ("IDG", "04 00 FF F7 01 00", 2000),
+    "03-00": ("IDG", "03 40", 10000),
+}
+
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
+
+
+frames = []          # replies of the last command, without display messages
+watch = Stopwatch.StartNew()
+
+
+def add_frame(reply):
+    # 61-01 (display message) and 02-63 (contact reader) come before the answer: skip them
+    if reply[30:35] not in ("61 01", "02 63"):
+        frames.append(reply)
+
+
+def exchange(tid):
+    # Send a TID and keep its reply. True = answered within its TIMEOUT
+    del frames[:]
+    drain()
+    protocol, body, timeout_ms = TID_COMMANDS.get(tid, ("", "", 0))
+    sent_at = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(tid)
+        if ok:
+            sent_at = max(sent_at, watch.Elapsed.TotalMilliseconds - DL.nSpentTime)
+    except Exception as e:
+        if DL.bIsStopRun or not body:
+            raise
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "), sent with SendIOCommand")
+        sent_at = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand(protocol, body, timeout_ms, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - sent_at < timeout_ms
+    if not ok:
+        return False
     for i in range(10):
         try:
-            r = DL.Get_RXResponse(i)
+            reply = str(DL.Get_RXResponse(i) or "")
         except Exception:
             break
-        if r is None or str(r).strip() == "":
+        if not reply.strip():
             break
-        out.append(" ".join(str(r).upper().split()))
-    return out
+        add_frame(" ".join(reply.upper().split()))
+    while not frames and not DL.bIsStopRun and watch.Elapsed.TotalMilliseconds - sent_at < timeout_ms:
+        reply = read_frame(100)
+        if reply:
+            add_frame(reply)
+        else:
+            time.sleep(0.01)
+    return len(frames) > 0
+
+
+def responses():
+    # All replies of the last command, as "XX XX ..." strings
+    return list(frames)
 
 
 def has(pattern, data):
@@ -41,7 +119,7 @@ def has(pattern, data):
 
 def step(tid, expect, label=None):
     # Send a TID and check the response contains HDR + expect
-    DL.SendCommand(tid)
+    exchange(tid)
     ok = has(HDR + " " + expect, " ".join(responses()))
     name = label if label else expect
     if ok:
@@ -140,7 +218,7 @@ if result:
     try:
         DL.ShowMessageBox("Card", "Click OK and then Tap VISA MSD", 0)
         time.sleep(5)
-        DL.SendCommand(CMD)
+        exchange(CMD)
         data = " ".join(responses())
         if not has(MAIN[1], data):
             DL.SetWindowText("Red", "[" + MAIN[0] + "] not received")
@@ -172,6 +250,9 @@ if DL.fails == 0 and result:
 else:
     DL.SetWindowText("Red", "Result = FAILED")
 
+if DL.bIsStopRun and DL.fails == 0:
+    DL.fails = 1
+    DL.SetWindowText("Red", "***** FAIL ***** Stopped by the user")
 if (0 < (DL.fails + DL.warnings)):
     msg = "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails)
     if fail_log:

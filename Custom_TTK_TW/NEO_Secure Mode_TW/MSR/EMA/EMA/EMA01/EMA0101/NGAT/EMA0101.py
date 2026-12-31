@@ -2,6 +2,7 @@
 # The commands and their timeouts are in EMA0101.txt.
 import re
 import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
@@ -47,7 +48,83 @@ RX = {
     "Burst mode response - Real card (PAN=20)": "56 69 56 4F 74 65 63 68 32 00 EE 00 ?? ?? 0A DF EE 25 02 00 11 DF 4B 47 00 00 42 25 42 34 30 37 31 36 36 32 31 30 34 36 39 31 32 33 34 35 36 37 38 5E 44 4F 57 2F 4A 4F 48 4E 20 5E 31 37 31 31 32 30 31 31 32 37 38 37 31 31 30 30 30 30 30 30 30 30 38 34 39 30 30 30 30 30 30 3F 31 00 00 9F 39 01 90 FF EE 01 04 DF 30 01 0C DF EE 26 01 0A DF 4D 05 05 00 00 50 00 DF 4F 01 00 DF 34 10 55 31 35 54 54 4B 4E 45 4F 56 31 30 32 30",
     "Burst mode response - ISO4909": "56 69 56 4F 74 65 63 68 32 00 EE 00 ?? ?? 0A DF EE 25 02 00 11 DF 4B 81 E2 00 00 4D 25 42 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 5E 4C 4C 49 42 52 45 20 52 4F 42 45 52 54 2D 47 55 49 4C 4C 45 52 4D 4F 20 5E 31 31 30 32 31 30 31 30 30 30 30 30 30 30 34 30 30 30 30 30 30 30 33 30 36 30 30 30 30 30 30 3F 2E 27 3B 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 3D 31 31 30 32 31 30 31 30 30 30 30 30 33 30 36 30 30 30 30 3F 38 69 3B 30 31 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 3D 37 39 37 38 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 33 30 31 39 30 31 38 30 34 30 32 30 30 30 31 31 30 32 34 3D 33 30 32 35 30 30 30 31 31 34 31 34 30 31 30 35 38 35 39 38 3D 3D 31 3D 30 30 30 30 30 30 32 36 30 30 30 30 30 30 30 30 30 30 30 30 3F 35 9F 39 01 90 FF EE 01 04 DF 30 01 0C DF EE 26 01 0A DF 4D 05 05 00 00 50 00 DF 4F 01 00 DF 34 10 55 31 35 54 54 4B 4E 45 4F 56 31 30 32 30 ?? ?? DF EF 4C 06 00 26 00 00 00 00 DF EF 4D 26 3B 34 35 34 37 35 37 30 30 30 31 30 37 30 30 30 30 3D 31 31 30 32 31 30 31 30 30 30 30 30 33 30 36 30 30 30 30 3F",
 }
+# Commands and timeouts (same as in EMA0101.txt), used if SendCommand fails
+TID_COMMANDS = {
+    "Ping (18-01)": ("IDG", "18 01", 5000),
+    "Get firmware version Protocol 2 (29-00)": ("IDG", "29 00", 5000),
+    "Set Param to Default (04-09)": ("IDG", "04 09", 5000),
+    "Get Params (03-02)": ("IDG", "03 02", 5000),
+    "Clean the flash (04-F0)": ("IDG", "04 F0", 5000),
+    "Encrypted Output Data Parameter Default": ("IDG", "04 00 FF EE 1D 04 04 04 2A 0C", 5000),
+    "PrePAN 00 04 2A 0C": ("IDG", "04 00 FF EE 1D 04 00 04 2A 0C", 5000),
+    "PrePAN 06 04 2A 0C": ("IDG", "04 00 FF EE 1D 04 06 04 2A 0C", 5000),
+    "PrePAN 07 04 2A 0C": ("IDG", "04 00 FF EE 1D 04 07 04 2A 0C", 5000),
+    "PosPAN 04 00 2A 0C": ("IDG", "04 00 FF EE 1D 04 04 00 2A 0C", 5000),
+    "PosPAN 04 04 2A 0C": ("IDG", "04 00 FF EE 1D 04 04 04 2A 0C", 5000),
+    "PosPAN 04 05 2A 0C": ("IDG", "04 00 FF EE 1D 04 04 05 2A 0C", 5000),
+    "MaskAscii 04 04 20 0C": ("IDG", "04 00 FF EE 1D 04 04 04 20 0C", 5000),
+    "MaskAscii 04 04 7E 0C": ("IDG", "04 00 FF EE 1D 04 04 04 7E 0C", 5000),
+    "MaskAscii 04 04 7F 0C": ("IDG", "04 00 FF EE 1D 04 04 04 7F 0C", 5000),
+    "MaskHex 04 04 2A 0A": ("IDG", "04 00 FF EE 1D 04 04 04 2A 0A", 5000),
+    "MaskHex 04 04 2A 0F": ("IDG", "04 00 FF EE 1D 04 04 04 2A 0F", 5000),
+    "MaskHex 04 04 2A 4B": ("IDG", "04 00 FF EE 1D 04 04 04 2A 4B", 5000),
+    "Set MSR Secure Parameters (C7-38)- 00": ("IDG", "C7 38 DF DE 04 01 00", 5000),
+    "Set MSR Secure Parameters (C7-38)- 01": ("IDG", "C7 38 DF DE 04 01 01", 5000),
+    "Set MSR Secure Parameters (C7-38)- 02": ("IDG", "C7 38 DF DE 04 01 02", 5000),
+    "Set MSR Secure Parameters (C7-38)- 03": ("IDG", "C7 38 DF DE 04 01 03", 5000),
+    "Set MSR Secure Parameters (C7-38)- 04": ("IDG", "C7 38 DF DE 04 01 04", 5000),
+    "Set MSR Secure Parameters (C7-38)- 05": ("IDG", "C7 38 DF DE 04 01 05", 5000),
+    "Set MSR Secure Parameters (C7-38)- 06": ("IDG", "C7 38 DF DE 04 01 06", 5000),
+    "Set MSR Secure Parameters (C7-38)- 07": ("IDG", "C7 38 DF DE 04 01 07", 5000),
+    "Set MSR Secure Parameters (C7-38)- 08": ("IDG", "C7 38 DF DE 04 01 08", 5000),
+    "Set MSR Secure Parameters (C7-38)- 09": ("IDG", "C7 38 DF DE 04 01 09", 5000),
+    "Set MSR Secure Parameters (C7-38)- 0A": ("IDG", "C7 38 DF DE 04 01 0A", 5000),
+    "Set MSR Secure Parameters (C7-38)- 0B": ("IDG", "C7 38 DF DE 04 01 0B", 5000),
+    "Set MSR Secure Parameters (C7-38)- 0C": ("IDG", "C7 38 DF DE 04 01 0C", 5000),
+    "Set MSR Secure Parameters (C7-38)- 0D": ("IDG", "C7 38 DF DE 04 01 0D", 5000),
+    "Set MSR Secure Parameters (C7-38)- 0E": ("IDG", "C7 38 DF DE 04 01 0E", 5000),
+    "Set MSR Secure Parameters (C7-38)- 0F": ("IDG", "C7 38 DF DE 04 01 0F", 5000),
+    "Get MSR Secure Parameters (C7-39)": ("IDG", "C7 39 DF DE 04", 5000),
+    "Set remote key injection timeout120 (C7-2D)": ("IDG", "C7 2D 00 78", 5000),
+    "Set remote key injection timeout3600 (C7-2D)": ("IDG", "C7 2D 0E 10", 5000),
+    "Set error time less than 119 (C7-2D)": ("IDG", "C7 2D 00 77", 5000),
+    "Get remote key injection timeou (C7-2E)": ("IDG", "C7 2E", 5000),
+    "Get Key Status - (C7-2F)": ("IDG", "C7 2F", 5000),
+    "0-use TDES to encrypt (C7-32)": ("IDG", "C7 32 00", 5000),
+    "1-use AES to encrypt (C7-32)": ("IDG", "C7 32 01", 10000),
+    "Get account DUKPT encryption type (C7-33)": ("IDG", "C7 33", 2000),
+    "Erase All Key (83-00)": ("IDG", "83 00", 2000),
+    "***** Check DUKPT Key *****": ("IDG", "81 02", 5000),
+    "Check DUKPT Keys (81-02)": ("IDG", "81 02", 5000),
+    "Check DUKPT Key (81-04) - 05": ("IDG", "81 04 05", 5000),
+    "Check DUKPT Key (81-04) - 06": ("IDG", "81 04 06", 5000),
+    "Check DUKPT Key (81-04) - 07": ("IDG", "81 04 07", 5000),
+    "Get DUKPT Key Serial Number (KSN) (81-0A)": ("IDG", "81 0A 06", 5000),
+    "Get DUKPT Key Serial Number (KSN) (81-0A) (2)": ("IDG", "81 0A 05", 5000),
+    "Load Plaintext Key - command 1 (80-00)": ("IDG", "80 00 30 45 43 36 30 46 33 35 31 34 37 45 43 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 30 30 38 30 39 43 30 37 41 39 39 31 44 43 38 30 33 34 45 43 31 32 45 31 36 39 43 30 44 35 34 35 35 44 45 41 32 39 34 35 31 34 32 34 37 38 30 38 30 35 36 38 32 33 34 39 38 37 31 32 30 32 33 34 30 30 30 30 30 30 30 30", 2000),
+    "Load Plaintext Key - command 2 (80-00)": ("IDG", "80 00 31 34 43 45 32 35 35 35 31 34 37 45 43 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 30 30 38 30 46 35 30 36 46 36 41 33 44 34 30 38 39 39 45 30 35 35 42 42 35 42 39 45 33 41 44 44 36 30 30 42 38 38 35 33 32 37 37 39 32 32 34 36 30 39 32 36 32 33 41 39 39 37 31 32 36 32 33 34 30 30 30 30 30 30 30 30", 2000),
+    "Load Encrypted KPK (80-01)": ("IDG", "80 01 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 43 44 32 46 43 43 36 44 37 39 32 44 33 42 32 34 46 30 38 33 37 42 30 33 32 44 30 38 36 38 46 45 43 39 46 44 44 43 39 43 32 36 33 31 31 35 46 30 44 43 43 34 42 44 42 35 37 43 36 30 33 43 34 32 46 34 41 35 30 34 34 39", 2000),
+    "Enter DUKPT Key (81-00)": ("IDG", "81 00 05 41 30 31 31 32 44 30 54 45 30 30 4E 30 31 30 30 4B 53 31 38 36 32 39 39 34 39 30 31 32 43 30 30 30 34 36 30 30 30 30 31 39 34 34 38 36 43 33 31 36 38 43 41 31 46 42 34 41 38 30 39 45 36 33 39 46 46 39 43 33 42 37 32 36 45 32 34 37 43 35 39 30 42 32 32 38 43 35 44 32 32 36 35 30 46 36 36 39 37 45 38 34 37 41 32 46 38 41 32 37 33 39 33", 2000),
+    "Enable Data Encryption (C7-36)": ("IDG", "C7 36 01", 5000),
+    "Dis-able Data Encryption (C7-36)": ("IDG", "C7 36 00", 2000),
+    "Get Data Encryption (C7-37)": ("IDG", "C7 37", 5000),
+    "Auto Poll (01-01)": ("IDG", "01 01 00", 10000),
+    "Burst On (04-00)": ("IDG", "04 00 FF F7 01 01", 10000),
+    "Poll on Demand (01-01)": ("IDG", "01 01 01", 10000),
+    "Burst Off (04-00)": ("IDG", "04 00 FF F7 01 00", 10000),
+    "Activate Transaction (02-01) - 9F02": ("IDG", "02 01 0A 9F 02 06 00 00 00 00 10 00", 10000),
+    "Activate Transaction (02-40) - 9F02": ("IDG", "02 40 0A 9F 02 06 00 00 00 00 10 00", 5000),
+    "Auto Poll (01-01) (2)": ("IDG", "01 01 00", 10000),
+    "Burst Off (04-00) (2)": ("IDG", "04 00 FF F7 01 00", 10000),
+    "03-00------Get Transaction Result": ("IDG", "03 00", 3000),
+    "Burst AutoExit (04-00)": ("IDG", "04 00 FF F7 01 02", 5000),
+}
+
 replies = []         # replies of the last command
+sent_at = 0          # when the last command was sent, in ms
+paused_ms = 0        # pause() time since the last command
+reply_timeout_ms = 0 # timeout of the last command (TIMEOUT: in the .txt file)
+watch = Stopwatch.StartNew()
 
 
 def log(text):
@@ -60,23 +137,102 @@ def fail(text):
 
 
 def pause(ms):
+    global paused_ms
+    paused_ms = paused_ms + ms
     time.sleep(ms / 1000.0)
 
 
-def send(tid):
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
+
+
+def send(name):
     # Send a command of the .txt file and keep its replies for wait()
+    global sent_at, paused_ms, reply_timeout_ms
     del replies[:]
-    if DL.SendCommand(tid):
-        for i in range(10):
-            try:
-                reply = DL.Get_RXResponse(i)
-            except Exception:
-                break
-            if reply is None or str(reply).strip() == "":
-                break
-            replies.append(" ".join(str(reply).upper().split()))
-    else:
-        DL.SetWindowText("Orange", "[" + tid + "] no response")
+    drain()
+    protocol, body, reply_timeout_ms = TID_COMMANDS.get(name, ("", "", 0))
+    paused_ms = 0
+    sent_at = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(name)
+        elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+        # NGAT "Time Spent": without the time to reconnect the reader and the work of NGAT, 0 is valid
+        if ok and 0 <= DL.nSpentTime <= elapsed:
+            elapsed = DL.nSpentTime
+        sent_at = max(sent_at, watch.Elapsed.TotalMilliseconds - (elapsed if ok else reply_timeout_ms))
+    except Exception as e:
+        if DL.bIsStopRun or not body:
+            raise
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + name + ") failed (" + str(e) + "), sent with SendIOCommand")
+        sent_at = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand(protocol, body, reply_timeout_ms, 1)
+        elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = elapsed < reply_timeout_ms
+    if ok:
+        read_replies(elapsed)
+    listen_for_answer()
+    if not replies:
+        DL.SetWindowText("Orange", "[" + name + "] no response")
+
+
+def add_reply(reply):
+    # A display message (61-01) is not the answer to a command
+    if reply[30:35] != "61 01":
+        replies.append(reply)
+
+
+def read_replies(elapsed):
+    # Copy the replies of the last command from NGAT
+    for i in range(10):
+        try:
+            reply = str(DL.Get_RXResponse(i) or "")
+        except Exception:
+            break
+        if not reply.strip():
+            break
+        add_reply(" ".join(reply.upper().split()))
+
+
+def listen_for_answer():
+    # Only display messages so far: the answer of the reader comes after them
+    while not replies and not DL.bIsStopRun:
+        if watch.Elapsed.TotalMilliseconds - sent_at >= reply_timeout_ms:
+            break
+        reply = read_frame(100)
+        if reply:
+            add_reply(reply)
+        else:
+            time.sleep(0.01)
+
+
+def only_notices():
+    # True = no final answer yet, only 02-63 (contact reader) or nothing
+    for reply in replies:
+        if reply[30:35] != "02 63":
+            return False
+    return True
 
 
 def matches(reply, pattern):
@@ -93,19 +249,36 @@ def matches(reply, pattern):
 
 
 def wait(name, limit_ms, count=1):
-    # Check the replies of the last send(): 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
-    pattern = RX[name]
-    hits = [i for i in range(len(replies)) if matches(replies[i], pattern)]
-    first = hits[0] if hits else 0
-    if DL.Check_RXResponse(first, pattern, False) and len(hits) >= count:
-        DL.SetWindowText("Green", "[" + name + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + name + "] not received")
-    return 0
+    # 1 = expected reply received, 0 = not. limit_ms (Docklight limit) counts from the command,
+    # plus the pauses of the script.
+    hits = []
+    checked = 0
+    while True:
+        for i in range(checked, len(replies)):
+            if matches(replies[i], RX[name]):
+                hits.append(i)
+        checked = len(replies)
+        if len(hits) >= count:
+            break
+        end = sent_at + paused_ms + limit_ms
+        if only_notices():
+            end = max(end, sent_at + reply_timeout_ms)
+        left = end - watch.Elapsed.TotalMilliseconds
+        if left <= 0 or DL.bIsStopRun:
+            DL.SetWindowText("Orange", "[" + name + "] not received")
+            return 0
+        reply = read_frame(max(1, int(min(100, left))))
+        if reply:
+            add_reply(reply)
+        else:
+            time.sleep(0.01)
+    DL.SetWindowText("Green", "[" + name + "] received")
+    return 1
 
 
 def summary():
+    if DL.bIsStopRun and DL.fails == 0:
+        fail("Stopped by the user")
     if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:

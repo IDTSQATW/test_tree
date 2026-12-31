@@ -2,6 +2,7 @@
 # with status 05 or 06.
 # Converted from SGP014.pts. Commands and timeouts are in SGP014.txt (TID:...).
 
+import re
 import time
 from System.Diagnostics import Stopwatch
 
@@ -30,10 +31,45 @@ replies = []         # replies of the last command
 watch = Stopwatch.StartNew()
 
 
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
+
+
+def wait_answer(start, timeout_ms):
+    # Only display messages (61-01) so far: the answer of the reader comes after them
+    while not replies and not DL.bIsStopRun and watch.Elapsed.TotalMilliseconds - start < timeout_ms:
+        reply = read_frame(100)
+        if reply and reply[30:35] != "61 01":
+            replies.append(reply)
+        elif not reply:
+            time.sleep(0.01)
+
+
 def send(name, command, timeout_ms):
     # Send a command of the .txt file by its name (TID:...) and keep the replies.
     # command and timeout_ms are only used when NGAT cannot run the name.
     del replies[:]
+    drain()
+    start = now_ms()
     try:
         answered = DL.SendCommand(name)
     except Exception as e:
@@ -41,6 +77,7 @@ def send(name, command, timeout_ms):
         answered = send_direct(command, timeout_ms)
     if answered:
         read_replies()
+        wait_answer(start, timeout_ms)
     if not replies:
         DL.SetWindowText("Orange", "[" + name + "] no response")
 
@@ -58,13 +95,14 @@ def read_replies():
         reply = spaced(DL.Get_RXResponse(i))
         if not reply:
             break
-        replies.append(reply)
+        if reply[30:35] != "61 01":
+            replies.append(reply)
 
 
 def wait(name):
     # Check the replies of the last command: 1 = expected reply received, 0 = not
     hits = [i for i, reply in enumerate(replies) if RX[name] in reply]
-    if hits and DL.Check_RXResponse(hits[0], RX[name], False):
+    if hits:
         DL.SetWindowText("Green", "[" + name + "] received")
         return 1
     DL.SetWindowText("Orange", "[" + name + "] not received")
@@ -127,6 +165,9 @@ if not result:
 else:
     log("Result = PASSED")
 
+if DL.bIsStopRun and DL.fails == 0:
+    DL.fails = 1
+    DL.SetWindowText("Red", "***** FAIL ***** Stopped by the user")
 if DL.fails + DL.warnings > 0:
     DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
 else:

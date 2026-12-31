@@ -88,6 +88,12 @@ TIDS = {
     "02-40 case 16": "02-40 case 16",
     "02-40 case 17": "02-40 case 17",
     "02-40 case 18": "02-40 case 18",
+    "60-16 Contact Set ICS Identification (02)": "60-16 Contact Set ICS Identification (02)",
+    "60-16 Contact Set ICS Identification (04)": "60-16 Contact Set ICS Identification (04)",
+    "60-06 Contact Set Terminal Data (4C)": "60-06 Contact Set Terminal Data (4C)",
+    "60-06 Contact Set Terminal Data": "60-06 Contact Set Terminal Data",
+    "60-03 Contact Set Application Data (VISA)": "60-03 Contact Set Application Data (VISA)",
+    "60-0A Contact Set CA Public Key": "60-0A Contact Set CA Public Key",
 }
 # Expected replies (?? = any byte, ** = optional byte)
 RX = {
@@ -116,6 +122,8 @@ RX = {
     "02-01 case 5 (NEO2)": "56 69 56 4F 74 65 63 68 32 00 02 57 ?? ?? 00 00 00 00 ** ** ** ** ** ** FF EE 08 04 DF EF 76 00 9F 39 01 07 FF EE 01 ?? DF EE 30 01 00",
     "02-40 case 5": "56 69 56 4F 74 65 63 68 32 00 02 57 ?? ?? 01 FF EE 08 00 ** ** ** ** ** ** ** ** ** ** ** ** ** ** 9F 39 01 07 FF EE 01 04 DF 30 01 00 DF EE 26 01 01",
     "02-40 case 5 (NEO2)": "56 69 56 4F 74 65 63 68 32 00 02 57 ?? ?? 21 ** ** ** ** ** ** FF EE 08 04 DF EF 76 00 9F 39 01 07 FF EE 01 ?? DF EE 30 01 00",
+    "02 60": "56 69 56 4F 74 65 63 68 32 00 02 60 00 00",
+    "60 00": "56 69 56 4F 74 65 63 68 32 00 60 00 00 00",
     "02 23": "56 69 56 4F 74 65 63 68 32 00 02 23",
     "02-01 case 6": "FF EE 08 66 DF EF 76 62 94 03 2F 61 73 76 94 01 06 69 04 02 71 79 79 71 54 03 1F 63 75 73 94 03 06 63 69 64 04 12 34 56 78 90 19 01 03 03 54 63 70 6C 00 ?? ?? 54 03 02 63 75 74 04 7B 54 03 27 61 73 76 94 01 05 69 05 01 F7 97 98 54 02 19 6C 79 94 03 09 6F 69 64 04 ?? ?? ?? ?? ?? ?? ?? ?? 54 01 06 6E 05 F3 24 23 42 34",
     "02-01 case 6 (NEO2)": "FF EE 08 66 DF EF 76 62 94 03 2F 61 73 76 94 01 06 69 04 02 71 79 79 71 54 03 1F 63 75 73 94 03 06 63 69 64 04 12 34 56 78 90 19 01 03 03 54 63 70 6C 00 ?? ?? 54 03 02 63 75 74 04 7B 54 03 27 61 73 76 94 01 05 69 05 01 F7 97 98 54 02 19 6C 79 94 03 09 6F 69 64 04 ?? ?? ?? ?? ?? ?? ?? ?? 54 01 06 6E 05 F3 24 23 42 34",
@@ -249,11 +257,18 @@ COMMANDS = {
     "02-40 case 16": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 08 0A DF EF 1A 01 08 DF ED 28 01 00", 5000),
     "02-40 case 17": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 08 0A DF EF 1A 01 08 DF ED 28 01 00", 5000),
     "02-40 case 18": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 08 0A DF EF 1A 01 09 DF ED 28 01 00", 5000),
+    "60-16 Contact Set ICS Identification (02)": ("60 16 02", 5000),
+    "60-16 Contact Set ICS Identification (04)": ("60 16 04", 5000),
+    "60-06 Contact Set Terminal Data (4C)": ("60 06 18 00 5F 36 01 02 9F 1A 02 08 40 9F 35 01 25 9F 33 03 60 08 C8 9F 40 05 60 00 F0 50 01 9F 1E 08 54 65 72 6D 69 6E 61 6C 9F 15 02 12 34 9F 16 0F 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 9F 1C 08 38 37 36 35 34 33 32 31 9F 4E 22 31 30 37 32 31 20 57 61 6C 6B 65 72 20 53 74 2E 20 43 79 70 72 65 73 73 2C 20 43 41 20 2C 55 53 41 2E DF 26 01 01 DF 10 08 65 6E 66 72 65 73 7A 68 DF 11 01 01 DF 27 01 00 DF EE 15 01 01 DF EE 16 01 00 DF EE 17 01 05 DF EE 18 01 80 DF EE 1E 08 D0 9C 20 F0 C2 0E 14 00 DF EE 1F 01 80 DF EE 1B 08 30 30 30 31 30 35 30 30 DF EE 20 01 3C DF EE 21 01 0A DF EE 22 03 32 3C 3C", 5000),
+    "60-06 Contact Set Terminal Data": ("60 06 18 00 5F 36 01 02 9F 1A 02 08 40 9F 35 01 21 9F 33 03 60 28 C8 9F 40 05 F0 00 F0 A0 01 9F 1E 08 54 65 72 6D 69 6E 61 6C 9F 15 02 12 34 9F 16 0F 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 9F 1C 08 38 37 36 35 34 33 32 31 9F 4E 22 31 30 37 32 31 20 57 61 6C 6B 65 72 20 53 74 2E 20 43 79 70 72 65 73 73 2C 20 43 41 20 2C 55 53 41 2E DF 26 01 01 DF 10 08 65 6E 66 72 65 73 7A 68 DF 11 01 00 DF 27 01 00 DF EE 15 01 01 DF EE 16 01 00 DF EE 17 01 05 DF EE 18 01 80 DF EE 1E 08 D0 DC 20 D0 C4 1E 16 00 DF EE 1F 01 80 DF EE 1B 08 30 30 30 31 35 31 30 30 DF EE 20 01 3C DF EE 21 01 0A DF EE 22 03 32 3C 3C", 5000),
+    "60-03 Contact Set Application Data (VISA)": ("60 03 07 00 A0 00 00 00 03 10 10 0F 00 9F 01 06 56 49 53 41 30 30 5F 57 01 00 5F 2A 02 08 40 9F 09 02 00 96 5F 36 01 02 9F 1B 04 00 00 3A 98 DF 25 03 9F 37 04 DF 28 03 9F 08 02 DF EE 15 01 01 DF 13 05 00 00 00 00 00 DF 14 05 00 00 00 00 00 DF 15 05 00 00 00 00 00 DF 18 01 00 DF 17 04 00 00 27 10 DF 19 01 00", 5000),
+    "60-0A Contact Set CA Public Key": ("60 0A A0 00 00 99 99 E1 01 01 F8 70 7B 9B ED F0 31 E5 8A 9F 84 36 31 B9 0C 90 D8 0E D6 95 00 00 00 03 70 00 99 C5 B7 0A A6 1B 4F 4C 51 B6 F9 0B 0E 3B FB 7A 3E E0 E7 DB 41 BC 46 68 88 B3 EC 8E 99 77 C7 62 40 7E F1 D7 9E 0A FB 28 23 10 0A 02 0C 3E 80 20 59 3D B5 0E 90 DB EA C1 8B 78 D1 3F 96 BB 2F 57 EE DD C3 0F 25 65 92 41 7C DF 73 9C A6 80 4A 10 A2 9D 28 06 E7 74 BF A7 51 F2 2C F3 B6 5B 38 F3 7F 91 B4 DA F8 AE C9 B8 03 F7 61 0E 06 AC 9E 6B", 5000),
 }
 sent_at = None          # start of a send() that got no reply
 quiet_until = 0
 pending = False
 replies = []         # replies of the last command
+ct_loaded = False    # contact data is loaded once per run at most
 
 
 def log(text):
@@ -276,6 +291,8 @@ def pause(ms):
 
 def message(text, title=""):
     global sent_at
+    if DL.bIsStopRun:
+        return
     left = quiet_until - watch.Elapsed.TotalMilliseconds
     if left > 0:
         time.sleep(left / 1000.0)       # NGAT can lose a frame right after "Get Response Failed"
@@ -286,6 +303,8 @@ def message(text, title=""):
 def yes_no(text, title=""):
     # OK = Yes, Cancel = No
     global sent_at
+    if DL.bIsStopRun:
+        return NO
     left = quiet_until - watch.Elapsed.TotalMilliseconds
     if left > 0:
         time.sleep(left / 1000.0)       # NGAT can lose a frame right after "Get Response Failed"
@@ -316,11 +335,15 @@ def find(name, table):
 
 def poll(ms):
     # Read a frame that arrived without a new command (after a message box, a card ...)
+    if DL.bIsStopRun:                   # Stop button: GetResponse only returns "STOPPED BY USER!"
+        return ""
     try:
         reply = DL.GetResponse(ms)
     except Exception:
         reply = ""
     reply = " ".join(str(reply).upper().split()) if reply else ""
+    if "STOPPED BY USER" in reply:
+        return ""
     if reply:
         DL.SetWindowText("Black", "RX (no command sent): " + reply)
     return reply
@@ -337,6 +360,9 @@ def clear_replies():
 def send(name):
     # Send a command of the .txt file and keep its replies for wait()
     global spent_ms, sent_at, quiet_until, pending
+    if DL.bIsStopRun:
+        del replies[:]
+        return
     key = find(name, TIDS)
     if key is None:
         warn("Send sequence not found: [" + name + "]")
@@ -397,7 +423,7 @@ def wait(name, limit_ms, count=1):
     if len([r for r in replies if matches(r, pattern)]) >= count:
         DL.SetWindowText("Green", "[" + name + "] received in %d ms (limit %d ms)" % (int(spent_ms), int(limit_ms)))
         return 1
-    while watch.Elapsed.TotalMilliseconds < end:
+    while watch.Elapsed.TotalMilliseconds < end and not DL.bIsStopRun:
         reply = poll(100)
         if not reply:
             time.sleep(0.01)
@@ -408,6 +434,36 @@ def wait(name, limit_ms, count=1):
             return 1
     DL.SetWindowText("Orange", "[" + name + "] not received (limit %d ms)" % int(limit_ms))
     return 0
+
+
+def load_ct_data():
+    # Contact data, LCD: 4C, no LCD: 2C
+    if yes_no("Does the reader have an LCD?\r\nOK = Yes (4C), Cancel = No (2C)") == YES:
+        names = ["60-16 Contact Set ICS Identification (04)", "60-06 Contact Set Terminal Data (4C)"]
+    else:
+        names = ["60-16 Contact Set ICS Identification (02)", "60-06 Contact Set Terminal Data"]
+    for name in names + ["60-03 Contact Set Application Data (VISA)", "60-0A Contact Set CA Public Key"]:
+        log("--- " + name)
+        send(name)
+        if not wait("60 00", 5000):
+            log(name + ": FAIL!")
+            return 0
+    return 1
+
+
+def send_0240(name, prompt):
+    # 02-40 also uses the contact interface: 02 60 = data not exist, the reader has no contact data
+    # (for example after a script that sent 04-09). Load it once and send 02-40 again.
+    global ct_loaded
+    send(name)
+    if ct_loaded or not [r for r in replies if matches(r, RX["02 60"])]:
+        return
+    ct_loaded = True
+    log("The reader has no contact data, load it")
+    if load_ct_data():
+        message(prompt)
+        log("--- 02-40, again")
+        send(name)
 
 
 def summary():
@@ -480,6 +536,8 @@ if result:
     end_case = 18
 
     for k in range(start_case, end_case + 1):
+        if DL.bIsStopRun:
+            break
         log("Set config -- 0.%s =============================================================" % k)
 
         if readerType != "NEO2":
@@ -558,7 +616,7 @@ if result:
             if idtech == 1:
                 message("Click OK --> tap mobile phone (Merchant APP w/ case 0.%s)" % k)
                 log("--- 02-40 case 0.%s" % k)
-                send("02-40 case %s" % k)
+                send_0240("02-40 case %s" % k, "Click OK --> tap mobile phone (Merchant APP w/ case 0.%s)" % k)
 
                 if readerType == "NEO2":
                     if k >= 6 and k <= 10 or k == 12 or k == 15 or (k == 16) or (k == 18):
@@ -609,16 +667,20 @@ if result:
         else:
             countf = countf + 1
 
-if msrcheck == YES:
+if msrcheck == YES and not DL.bIsStopRun:
     message("Click OK --> Swipe card")
     log("--- 02-40, swipe card")
-    send("02-40")
+    send_0240("02-40", "Click OK --> Swipe card")
     r = wait("DFEE25 = 0011", 4000)
 
     if not r:
         countf = countf + 1
         log("***** FAIL *****")
     pause(500)
+
+if DL.bIsStopRun:
+    log("Stopped by the user")
+    result = 0
 
 if countf:
     result = 0

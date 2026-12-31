@@ -5,6 +5,7 @@
 import sys
 import time
 import re
+from System.Diagnostics import Stopwatch
 RetOfStep = True
 Result= True
 
@@ -22,18 +23,93 @@ DFEC21 = "DF EC 21 10 C6 6C 8F 8A 9E 28 4C DD BE 56 CC E2 50 53 0B 1B"
 DFEC48 = "DF EC 48 10 C6 6C 8F 8A 9E 28 4C DD BE 56 CC E2 50 53 0B 1B"
 
 
-def responses():
-    # All responses received for the last command, as "XX XX ..." strings
-    out = []
+# Commands and timeouts (same as in EC103-2.txt), used if SendCommand fails
+TID_COMMANDS = {
+    "Burst mode Off": ("IDG", "04 00 FF F7 01 00", 2000),
+    "81-0A KCV 54h": ("IDG", "81 0A 54", 2000),
+    "90-12 (rki same) key = 13ADBF6E4075524675130D70238C64B9": ("IDG", "90 12 01 13 AD BF 6E 40 75 52 46 75 13 0D 70 23 8C 64 B9", 2000),
+    "DFEC47 = 01": ("IDG", "04 00 DF EC 47 01 01", 2000),
+    "DFEC47 = 00": ("IDG", "04 00 DF EC 47 01 00", 2000),
+    "Poll On Demand": ("IDG", "01 01 01", 2000),
+    "Auto Poll": ("IDG", "01 01 00", 2000),
+    "02-40": ("IDG", "02 40 78 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20", 10000),
+    "03-40": ("IDG", "03 40", 10000),
+}
+
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
+
+
+frames = []          # replies of the last command, without display messages
+watch = Stopwatch.StartNew()
+
+
+def add_frame(reply):
+    # 61-01 (display message) and 02-63 (contact reader) come before the answer: skip them
+    if reply[30:35] not in ("61 01", "02 63"):
+        frames.append(reply)
+
+
+def exchange(tid):
+    # Send a TID and keep its reply. True = answered within its TIMEOUT
+    del frames[:]
+    drain()
+    protocol, body, timeout_ms = TID_COMMANDS.get(tid, ("", "", 0))
+    sent_at = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(tid)
+        if ok:
+            sent_at = max(sent_at, watch.Elapsed.TotalMilliseconds - DL.nSpentTime)
+    except Exception as e:
+        if DL.bIsStopRun or not body:
+            raise
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "), sent with SendIOCommand")
+        sent_at = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand(protocol, body, timeout_ms, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - sent_at < timeout_ms
+    if not ok:
+        return False
     for i in range(10):
         try:
-            r = DL.Get_RXResponse(i)
+            reply = str(DL.Get_RXResponse(i) or "")
         except Exception:
             break
-        if r is None or str(r).strip() == "":
+        if not reply.strip():
             break
-        out.append(" ".join(str(r).upper().split()))
-    return out
+        add_frame(" ".join(reply.upper().split()))
+    while not frames and not DL.bIsStopRun and watch.Elapsed.TotalMilliseconds - sent_at < timeout_ms:
+        reply = read_frame(100)
+        if reply:
+            add_frame(reply)
+        else:
+            time.sleep(0.01)
+    return len(frames) > 0
+
+
+def responses():
+    # All replies of the last command, as "XX XX ..." strings
+    return list(frames)
 
 
 def has(pattern, data):
@@ -46,7 +122,7 @@ def has(pattern, data):
 
 def step(tid, expect, label=None):
     # Send a TID and check the response contains HDR + expect
-    DL.SendCommand(tid)
+    exchange(tid)
     ok = has(HDR + " " + expect, " ".join(responses()))
     name = label if label else expect
     if ok:
@@ -72,7 +148,7 @@ def transaction(tid, resp, prompt, expect_dfec48, missing):
     # Send 02-40 / 03-40 after the operator prompt, check the response code, DFEC21 and DFEC48
     DL.ShowMessageBox("Card", prompt, 0)
     DL.SetWindowText("Black", "--- " + tid)
-    DL.SendCommand(tid)
+    exchange(tid)
     data = " ".join(responses())
     if has(HDR + " " + resp, data):
         DL.SetWindowText("Green", "[" + resp + "] received")
@@ -166,7 +242,7 @@ for i, (cfg, expect_dfec48) in enumerate(ROUNDS):
     time.sleep(0.5)
 
 if rkicheck:
-    DL.SendCommand("Poll On Demand")
+    exchange("Poll On Demand")
     time.sleep(0.3)
 
 # ---------------- Result ----------------
@@ -177,6 +253,9 @@ if DL.fails == 0 and result:
 else:
     DL.SetWindowText("Red", "Result = FAILED")
 
+if DL.bIsStopRun and DL.fails == 0:
+    DL.fails = 1
+    DL.SetWindowText("Red", "***** FAIL ***** Stopped by the user")
 if (0 < (DL.fails + DL.warnings)):
     msg = "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails)
     if fail_log:

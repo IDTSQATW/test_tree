@@ -2,6 +2,7 @@
 # The commands and their timeouts are in EP000500.txt.
 import re
 import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
@@ -16,7 +17,44 @@ RX = {
     "Operation Blocks defined less than received ERROR message (FAILED)": "56 69 56 4F 74 65 63 68 32 00 2C 05 00 00 F7 6B",
     "Overwrite backup block 18 (OK)": "56 69 56 4F 74 65 63 68 32 00 2C 00 00 30 86 19 00 00 79 E6 FF FF 86 19 00 00 00 FF 00 FF B7 1A 00 00 48 E5 FF FF B7 1A 00 00 00 FF 00 FF 99 99 00 00 88 88 FF FF 99 99 00 00 00 FF 00 FF 81 FE",
 }
+# Commands and timeouts (same as in EP000500.txt), used if SendCommand fails
+TID_COMMANDS = {
+    "Turn On Antenna": ("IDG", "28 01 01", 5000),
+    "Start PT Mode": ("IDG", "2C 01 01", 5000),
+    "Poll for Token": ("IDG", "2C 02 0A 00", 11000),
+    "Get PCD&PICC Parameters": ("IDG", "2C 05", 5000),
+    "Authenticate Block 10h = 16d": ("IDG", "2C 06 10 01 FF FF FF FF FF FF", 5000),
+    "Initialize Blocks": ("IDG", "2C 08 33 10 87 19 00 00 78 E6 FF FF 87 19 00 00 00 FF 00 FF B7 1A 00 00 48 E5 FF FF B7 1A 00 00 00 FF 00 FF 88 19 00 00 77 E6 FF FF 88 19 00 00 00 FF 00 FF", 5000),
+    "Initialize Sector trailer for sector 04h": ("IDG", "2C 08 31 13 FF FF FF FF FF FF FF 07 80 69 FF FF FF FF FF FF", 5000),
+    "Read 3 Initialized Blocks": ("IDG", "2C 07 33 10", 5000),
+    "Decrement Block *Original - minus 1 @ block 16 with BACKUP": ("IDG", "2C 0A 32 10 04 01 00 00 00 12 01 10", 5000),
+    "Increment Block *Original - plus 1 @ block 16 with BACKUP": ("IDG", "2C 0A B2 10 04 01 00 00 00 12 01 10", 5000),
+    "Increment Block - plus 2 @ block 17": ("IDG", "2C 0A B2 11 04 02 00 00 00", 5000),
+    "Decrement Block - minus 2 @ block 17": ("IDG", "2C 0A 32 11 04 02 00 00 00", 5000),
+    "Read 3 Blocks again": ("IDG", "2C 07 33 10", 5000),
+    "Increment Block *": ("IDG", "2C 0A 32 10 04 01 00 00 00", 5000),
+    "Decrement Block *Original - minus \"19h 78h\" @ block 16": ("IDG", "2C 0A 32 10 04 87 19 00 00 12 01 10", 5000),
+    "Decrement Block *Original - minus 1 @ block 16 without BACKUP - Define 1 send 1": ("IDG", "2C 0A 31 10 04 01 00 00 00", 5000),
+    "Increment Block *Original - plus 1 @ block 16 without BACKUP - Define 1 send 1": ("IDG", "2C 0A B1 10 04 01 00 00 00", 5000),
+    "Decrement Block *Original - minus 1 @ block 16 without BACKUP - Define 2 send 1": ("IDG", "2C 0A 32 10 04 01 00 00 00", 5000),
+    "Increment Block *Original - plus 1 @ block 16 without BACKUP - Define 2 send 1": ("IDG", "2C 0A B2 10 04 01 00 00 00", 5000),
+    "Decrement Block * with no Key": ("IDG", "2C 0A 04 01 00 00 00 00 00", 5000),
+    "Decrement Block * with Key": ("IDG", "2C 0A 0B 01 00 00 00 01 FF FF FF FF FF FF 00 00", 5000),
+    "Write Block #20": ("IDG", "2C 08 71 14 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Read Block #20": ("IDG", "2C 07 71 14", 5000),
+    "Debit Operation": ("IDG", "2C 0A 31 14 04 D0 07 00 00", 5000),
+    "Credit Operation": ("IDG", "2C 0A B1 14 0B 64 00 00 00 01 FF FF FF FF FF FF", 5000),
+    "Write Block #20 - Reverse": ("IDG", "2C 08 71 14 27 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "Initialize Blocks (2)": ("IDG", "2C 08 33 10 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 17 17 17 17 17 17 17 17 17 17 17 17 17 17 17 17 18 18 18 18 18 18 18 18 18 18 18 18 18 18 18 18", 5000),
+    "Overwrite backup block 18": ("IDG", "2C 08 31 12 99 99 00 00 88 88 FF FF 99 99 00 00 00 FF 00 FF", 5000),
+    "2c-06": ("IDG", "2C 06 10 01 FF FF FF FF FF FF", 5000),
+}
+
 replies = []         # replies of the last command
+sent_at = 0          # when the last command was sent, in ms
+paused_ms = 0        # pause() time since the last command
+reply_timeout_ms = 0 # timeout of the last command (TIMEOUT: in the .txt file)
+watch = Stopwatch.StartNew()
 check_point = []
 
 
@@ -30,6 +68,8 @@ def fail(text):
 
 
 def pause(ms):
+    global paused_ms
+    paused_ms = paused_ms + ms
     time.sleep(ms / 1000.0)
 
 
@@ -37,20 +77,97 @@ def message(text, title=""):
     DL.ShowMessageBox(title, text, 0)
 
 
-def send(tid):
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
+
+
+def send(name):
     # Send a command of the .txt file and keep its replies for wait()
+    global sent_at, paused_ms, reply_timeout_ms
     del replies[:]
-    if DL.SendCommand(tid):
-        for i in range(10):
-            try:
-                reply = DL.Get_RXResponse(i)
-            except Exception:
-                break
-            if reply is None or str(reply).strip() == "":
-                break
-            replies.append(" ".join(str(reply).upper().split()))
-    else:
-        DL.SetWindowText("Orange", "[" + tid + "] no response")
+    drain()
+    protocol, body, reply_timeout_ms = TID_COMMANDS.get(name, ("", "", 0))
+    paused_ms = 0
+    sent_at = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(name)
+        elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+        # NGAT "Time Spent": without the time to reconnect the reader and the work of NGAT, 0 is valid
+        if ok and 0 <= DL.nSpentTime <= elapsed:
+            elapsed = DL.nSpentTime
+        sent_at = max(sent_at, watch.Elapsed.TotalMilliseconds - (elapsed if ok else reply_timeout_ms))
+    except Exception as e:
+        if DL.bIsStopRun or not body:
+            raise
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + name + ") failed (" + str(e) + "), sent with SendIOCommand")
+        sent_at = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand(protocol, body, reply_timeout_ms, 1)
+        elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = elapsed < reply_timeout_ms
+    if ok:
+        read_replies(elapsed)
+    listen_for_answer()
+    if not replies:
+        DL.SetWindowText("Orange", "[" + name + "] no response")
+
+
+def add_reply(reply):
+    # A display message (61-01) is not the answer to a command
+    if reply[30:35] != "61 01":
+        replies.append(reply)
+
+
+def read_replies(elapsed):
+    # Copy the replies of the last command from NGAT
+    for i in range(10):
+        try:
+            reply = str(DL.Get_RXResponse(i) or "")
+        except Exception:
+            break
+        if not reply.strip():
+            break
+        add_reply(" ".join(reply.upper().split()))
+
+
+def listen_for_answer():
+    # Only display messages so far: the answer of the reader comes after them
+    while not replies and not DL.bIsStopRun:
+        if watch.Elapsed.TotalMilliseconds - sent_at >= reply_timeout_ms:
+            break
+        reply = read_frame(100)
+        if reply:
+            add_reply(reply)
+        else:
+            time.sleep(0.01)
+
+
+def only_notices():
+    # True = no final answer yet, only 02-63 (contact reader) or nothing
+    for reply in replies:
+        if reply[30:35] != "02 63":
+            return False
+    return True
 
 
 def matches(reply, pattern):
@@ -67,16 +184,31 @@ def matches(reply, pattern):
 
 
 def wait(name, limit_ms, count=1):
-    # Check the replies of the last send(): 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
-    pattern = RX[name]
-    hits = [i for i in range(len(replies)) if matches(replies[i], pattern)]
-    first = hits[0] if hits else 0
-    if DL.Check_RXResponse(first, pattern, False) and len(hits) >= count:
-        DL.SetWindowText("Green", "[" + name + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + name + "] not received")
-    return 0
+    # 1 = expected reply received, 0 = not. limit_ms (Docklight limit) counts from the command,
+    # plus the pauses of the script.
+    hits = []
+    checked = 0
+    while True:
+        for i in range(checked, len(replies)):
+            if matches(replies[i], RX[name]):
+                hits.append(i)
+        checked = len(replies)
+        if len(hits) >= count:
+            break
+        end = sent_at + paused_ms + limit_ms
+        if only_notices():
+            end = max(end, sent_at + reply_timeout_ms)
+        left = end - watch.Elapsed.TotalMilliseconds
+        if left <= 0 or DL.bIsStopRun:
+            DL.SetWindowText("Orange", "[" + name + "] not received")
+            return 0
+        reply = read_frame(max(1, int(min(100, left))))
+        if reply:
+            add_reply(reply)
+        else:
+            time.sleep(0.01)
+    DL.SetWindowText("Green", "[" + name + "] received")
+    return 1
 
 
 def PrintMyResult(result):
@@ -88,6 +220,8 @@ def PrintMyResult(result):
 
 
 def summary():
+    if DL.bIsStopRun and DL.fails == 0:
+        fail("Stopped by the user")
     if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:

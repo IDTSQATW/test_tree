@@ -18,43 +18,129 @@ RX = {
     "Turn On Attenna response": "56 69 56 4F 74 65 63 68 32 00 28 00 00 00 D6 6A",
 }
 
+# Commands and timeouts (same as in PCD001.txt), used if SendCommand fails
+TID_COMMANDS = {
+    "Start PT Mode": ("IDG", "2C 01 01", 2000),
+    "Turn On Antenna": ("IDG", "28 01 01", 2000),
+    "Set Msg LED Buzzer Present": ("IDG", "01 02 01 00 00 01", 5000),
+    "Poll For Token": ("IDG", "2C 02 00 C8", 1000),
+    "Auth Sector 0": ("IDG", "2C 06 03 01 FF FF FF FF FF FF", 5000),
+    "Auth Sector 1": ("IDG", "2C 06 07 01 FF FF FF FF FF FF", 5000),
+    "Read Block 0, Mf std": ("IDG", "2C 07 31 00", 5000),
+    "Read Block 4, Mf std": ("IDG", "2C 07 31 04", 5000),
+    "Read Block 0 - 3, Mf std": ("IDG", "2C 07 33 00", 5000),
+    "Read Block 0 - 15, Mf std, blank card": ("IDG", "2C 07 3F 00", 5000),
+    "Read Blocks 45689ACDE, Mf std, blank card": ("IDG", "2C 07 39 04", 5000),
+    "Write Block 4 w/44's": ("IDG", "2C 08 31 04 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44", 5000),
+    "Write Block 4 w/ 00's": ("IDG", "2C 08 31 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 5000),
+    "MIFARE PCD SINGLE CMD": ("IDG", "2C 02 00 C8", 5000),
+    "PCD Load Key 0F0F0F0F": ("IDG", "2C 04 19 00 00 29 68 01 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F 0F", 1000),
+    "PCD Auth Sector 0 - add card snr": ("IDG", "2C 04 0C 00 00 29 68 01 0F 60 03 BD B5 E9 02", 5000),
+    "PCD Auth Sector 1 - add card snr": ("IDG", "2C 04 0C 00 00 29 68 01 0F 60 07 D3 AC 5A E3", 1000),
+    "PCD Auth Sector 1 - add card snr-mindy": ("IDG", "2C 04 0C 00 00 29 68 01 0F 60 07 7E BD BA E5", 1000),
+    "PCD Read Block 0": ("IDG", "2C 04 1E 00 00 29 68 01 0F 30 00", 5000),
+    "PCD Read Block 1": ("IDG", "2C 04 1E 00 00 29 68 01 0F 30 01", 5000),
+    "PCD Read Block 2": ("IDG", "2C 04 1E 00 00 29 68 01 0F 30 00", 5000),
+    "PCD Read Block 3": ("IDG", "2C 04 1E 00 00 29 68 01 0F 30 03", 5000),
+    "PCD Read Block 4": ("IDG", "2C 04 1E 00 00 29 68 01 0F 30 04", 1000),
+    "PCD Read Block 4-1": ("IDG", "2C 04 1E 00 00 29 68 01 07 30 04", 5000),
+    "PCD Read Block 5": ("IDG", "2C 04 1E 00 00 29 68 01 0F 30 05", 5000),
+    "PCD Read Block 6": ("IDG", "2C 04 1E 00 00 29 68 01 0F 30 06", 5000),
+    "PCD Read Block 7": ("IDG", "2C 04 1E 00 00 29 68 01 0F 30 07", 5000),
+    "PCD Write Block 4": ("IDG", "2C 04 1E 00 00 29 68 01 07 A0 04", 1000),
+    "PCD Write Block 5": ("IDG", "2C 04 1E 00 00 29 68 01 07 A0 05", 5000),
+    "PCD Write Block 6": ("IDG", "2C 04 1E 00 00 29 68 01 07 A0 06", 5000),
+    "PCD Write Data - 00's": ("IDG", "2C 04 1E 00 00 29 68 01 07 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 1000),
+    "PCD Write Data - 44's": ("IDG", "2C 04 1E 00 00 29 68 01 07 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44", 5000),
+    "PCD Write Data - 55's": ("IDG", "2C 04 1E 00 00 29 68 01 07 55 55 55 55 55 55 55 55 55 55 55 55 55 55 55 55", 5000),
+    "MISC COMMANDS": ("IDG", "2C 02 00 C8", 5000),
+    "Flash LED": ("IDG", "0A 02 FF 01", 5000),
+    "Buzzer Short Non-Blocking": ("IDG", "0B 01 01", 5000),
+    "Turn Off Antenna": ("IDG", "28 01 00", 5000),
+    "Set Msg LED Buzzer Welcome": ("IDG", "01 02 00 00 FF 00", 5000),
+    "Stop Passthru": ("IDG", "2C 01 00", 5000),
+    "Turn Off LED": ("IDG", "0A 02 FF 00", 5000),
+    "Set Msg LED Buzzer Thank You": ("IDG", "01 02 04 01 FF 02", 5000),
+    "Halt Card": ("IDG", "2C 09 01", 5000),
+    "Beep Buzzer": ("IDG", "0B 02 01", 5000),
+    "Auto Poll": ("IDG", "01 01 00", 5000),
+    "Poll On Demand": ("IDG", "01 01 01", 5000),
+    "Get EMV Params": ("IDG", "03 02", 5000),
+    "Raw 2C 01 00": ("IDG", "2C 01 00", 5000),
+}
+
 replies = []         # replies of the last command
-spent_ms = 0         # response time of the last command
+times = []           # response time of each reply, in ms
+sent_at = 0          # when the last command was sent, in ms
+paused_ms = 0        # pause() time since the last command
+reply_timeout_ms = 0 # timeout of the last command (TIMEOUT: in the .txt file)
 watch = Stopwatch.StartNew()
+
+
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
 
 
 def send(name):
     # Send a command of the .txt file and keep its replies for wait()
-    global spent_ms
+    global sent_at, paused_ms, reply_timeout_ms
     del replies[:]
-    start = watch.Elapsed.TotalMilliseconds
-    ok = DL.SendCommand(name)
-    spent_ms = watch.Elapsed.TotalMilliseconds - start
-    # NGAT's own time ("Time Spent") does not include its work after the reply; 0 is a valid value
-    if ok and 0 <= int(DL.nSpentTime) <= spent_ms:
-        spent_ms = int(DL.nSpentTime)
+    del times[:]
+    drain()
+    protocol, body, reply_timeout_ms = TID_COMMANDS.get(name, ("", "", 0))
+    paused_ms = 0
+    sent_at = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(name)
+        elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+        # NGAT "Time Spent": without the time to reconnect the reader and the work of NGAT, 0 is valid
+        if ok and 0 <= DL.nSpentTime <= elapsed:
+            elapsed = DL.nSpentTime
+        sent_at = max(sent_at, watch.Elapsed.TotalMilliseconds - (elapsed if ok else reply_timeout_ms))
+    except Exception as e:
+        if DL.bIsStopRun or not body:
+            raise
+        # SendCommand can throw (e.g. after a reader reboot): send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + name + ") failed (" + str(e) + "), sent with SendIOCommand")
+        sent_at = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand(protocol, body, reply_timeout_ms, 1)
+        elapsed = watch.Elapsed.TotalMilliseconds - sent_at
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = elapsed < reply_timeout_ms
     if ok:
-        read_replies()
-    else:
+        read_replies(elapsed)
+    listen_for_answer()
+    if not replies:
         DL.SetWindowText("Orange", "[" + name + "] no response")
 
 
-def wait(name, limit_ms, count=1):
-    # Check the replies of the last command: 1 = expected reply received, 0 = not.
-    # A reply that takes longer than limit_ms is a failure.
-    hits = [i for i, reply in enumerate(replies) if matches(reply, RX[name])]
-    first = hits[0] if hits else 0
-    if not DL.Check_RXResponse(first, RX[name], False) or len(hits) < count:
-        DL.SetWindowText("Orange", "[" + name + "] not received")
-        return 0
-    if spent_ms > limit_ms:
-        DL.SetWindowText("Red", "[%s] received in %d ms, limit %d ms => too slow" % (name, spent_ms, limit_ms))
-        return 0
-    DL.SetWindowText("Green", "[%s] received in %d ms (limit %d ms)" % (name, spent_ms, limit_ms))
-    return 1
+def add_reply(reply, elapsed):
+    # A display message (61-01) is not the answer to a command
+    if reply[30:35] != "61 01":
+        replies.append(reply)
+        times.append(elapsed)
 
 
-def read_replies():
+def read_replies(elapsed):
     # Copy the replies of the last command from NGAT
     for i in range(10):
         try:
@@ -63,7 +149,59 @@ def read_replies():
             break
         if not reply.strip():
             break
-        replies.append(" ".join(reply.upper().split()))
+        add_reply(" ".join(reply.upper().split()), elapsed)
+
+
+def listen_for_answer():
+    # Only display messages so far: the answer of the reader comes after them
+    while not replies and not DL.bIsStopRun:
+        if watch.Elapsed.TotalMilliseconds - sent_at >= reply_timeout_ms:
+            break
+        reply = read_frame(100)
+        if reply:
+            add_reply(reply, watch.Elapsed.TotalMilliseconds - sent_at)
+        else:
+            time.sleep(0.01)
+
+
+def only_notices():
+    # True = no final answer yet, only 02-63 (contact reader) or nothing
+    for reply in replies:
+        if reply[30:35] != "02 63":
+            return False
+    return True
+
+
+def wait(name, limit_ms, count=1):
+    # 1 = expected reply received, 0 = not. limit_ms (Docklight limit) counts from the command,
+    # plus the pauses of the script. A reply that takes longer is a failure.
+    hits = []
+    checked = 0
+    while True:
+        for i in range(checked, len(replies)):
+            if matches(replies[i], RX[name]):
+                hits.append(i)
+        checked = len(replies)
+        if len(hits) >= count:
+            break
+        end = sent_at + paused_ms + limit_ms
+        if only_notices():
+            end = max(end, sent_at + reply_timeout_ms)
+        left = end - watch.Elapsed.TotalMilliseconds
+        if left <= 0 or DL.bIsStopRun:
+            DL.SetWindowText("Orange", "[" + name + "] not received")
+            return 0
+        reply = read_frame(max(1, int(min(100, left))))
+        if reply:
+            add_reply(reply, watch.Elapsed.TotalMilliseconds - sent_at)
+        else:
+            time.sleep(0.01)
+    spent_ms = times[hits[count - 1]]
+    if spent_ms > limit_ms:
+        DL.SetWindowText("Red", "[%s] received in %d ms, limit %d ms => too slow" % (name, spent_ms, limit_ms))
+        return 0
+    DL.SetWindowText("Green", "[%s] received in %d ms (limit %d ms)" % (name, spent_ms, limit_ms))
+    return 1
 
 
 def log(text):
@@ -84,10 +222,14 @@ def inputbox(prompt, title="", default=""):
 
 
 def pause(ms):
+    global paused_ms
+    paused_ms = paused_ms + ms
     time.sleep(ms / 1000.0)
 
 
 def summary():
+    if DL.bIsStopRun and DL.fails == 0:
+        fail("Stopped by the user")
     if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
     else:

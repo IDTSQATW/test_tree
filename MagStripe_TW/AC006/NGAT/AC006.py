@@ -2,6 +2,7 @@
 # The commands and their timeouts are in AC006.txt.
 import re
 import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
@@ -17,6 +18,8 @@ RX = {
 YES = 6
 NO = 7
 replies = []         # replies of the last command
+watch = Stopwatch.StartNew()
+wait_from = 0        # start time of the next wait(), in ms
 
 
 def log(text):
@@ -29,6 +32,8 @@ def fail(text):
 
 
 def pause(ms):
+    global wait_from
+    wait_from = wait_from + ms          # the next wait() starts after this pause
     time.sleep(ms / 1000.0)
 
 
@@ -47,9 +52,26 @@ def ask_reader_type():
     return "NEO1"
 
 
+def poll(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    try:
+        reply = DL.GetResponse(ms)
+    except Exception:
+        reply = ""
+    reply = " ".join(str(reply).upper().split()) if reply else ""
+    if reply:
+        DL.SetWindowText("Black", "RX (no command sent): " + reply)
+    return reply
+
+
 def send(tid):
     # Send a command of the .txt file and keep its replies for wait()
+    global wait_from
+    for i in range(20):                 # frames that arrived before this command do not count
+        if not poll(50):
+            break
     del replies[:]
+    wait_from = watch.Elapsed.TotalMilliseconds
     if DL.SendCommand(tid):
         for i in range(10):
             try:
@@ -77,14 +99,24 @@ def matches(reply, pattern):
 
 
 def wait(name, limit_ms, count=1):
-    # Check the replies of the last send(): 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
-    pattern = RX[name]
-    hits = [i for i in range(len(replies)) if matches(replies[i], pattern)]
-    first = hits[0] if hits else 0
-    if DL.Check_RXResponse(first, pattern, False) and len(hits) >= count:
-        DL.SetWindowText("Green", "[" + name + "] received")
-        return 1
+    # 1 = expected reply received, 0 = not.
+    # A display message (61-01) can arrive before the card data: keep listening until the Docklight limit.
+    global wait_from
+    until = wait_from + limit_ms
+    while True:
+        now = watch.Elapsed.TotalMilliseconds
+        if len([r for r in replies if matches(r, RX[name])]) >= count:
+            wait_from = max(wait_from, now)
+            DL.SetWindowText("Green", "[" + name + "] received")
+            return 1
+        if now >= until:
+            break
+        reply = poll(max(1, int(min(100, until - now))))
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    wait_from = until
     DL.SetWindowText("Orange", "[" + name + "] not received")
     return 0
 

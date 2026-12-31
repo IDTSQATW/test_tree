@@ -1,6 +1,7 @@
 # AC004: converted from AC004.pts
 import re
 import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
@@ -17,6 +18,20 @@ TIDS = {
     "cfg mc aid grp1 (payment)": "cfg mc aid grp1 (payment)",
     "cfg mc aid grp1 (payment) (NEO2)": "cfg mc aid grp1 (payment) (NEO2)",
     "set param default": "set param default",
+}
+
+# Commands and timeouts (same as in the .txt file), used only if SendCommand fails
+COMMANDS = {
+    "Burst OFF": ("04 00 FF F7 01 00", 2000),
+    "Burst OFF (NEO2)": ("04 00 DF EE 7E 01 00", 2000),
+    "Poll on Demand": ("01 01 01", 2000),
+    "Activate Transaction": ("02 01 0A 9F 02 06 00 00 00 00 01 55 5F 2A 02 08 40 9A 03 08 02 11 9F 21 03 13 13 58 9F 1A 02 08 40 9C 01 00", 5000),
+    "Activate Transaction (02-40)": ("02 40 0A 9F 02 06 00 00 00 00 01 55 5F 2A 02 08 40 9A 03 08 02 11 9F 21 03 13 13 58 9F 1A 02 08 40 9C 01 00", 5000),
+    "cfg mstripe (FFFC=1) grp1": ("04 03 FF E4 01 01 FF FC 01 01 DF 81 1E 01 10 DF 81 2C 01 00 9F 7E 00 DF 81 24 06 00 00 00 03 00 00 DF 81 25 06 00 00 00 05 00 00 FF F5 06 00 00 00 00 10 00 9F 1A 02 00 56 9F 1C 00 9A 03 FF FF FF 5F 2A 02 09 78 5F 36 01 02 9F 21 03 FF FF FF FF F8 01 03 FF FB 01 00", 10000),
+    "cfg mstripe (FFFC=1) grp1 (NEO2)": ("04 03 DF EE 2D 01 80 9F 01 00 9F 1A 02 08 40 9F 1C 00 9F 1D 08 6C FF 00 00 00 00 00 00 5F 57 00 DF 60 00 DF 62 00 DF 63 00 DF 81 08 00 DF 81 09 00 DF 81 0A 00 DF 81 0D 00 DF 81 17 01 00 DF 81 18 01 60 DF 81 19 01 08 DF 81 1A 03 9F 6A 04 DF 81 1C 02 00 00 DF 81 1D 01 00 DF 81 1E 01 10 DF 81 1F 01 08 DF 81 20 05 00 00 00 00 00 DF 81 22 05 00 00 00 00 00 DF 81 21 05 00 00 00 00 00 DF 81 23 06 00 00 00 01 00 00 DF 81 24 06 00 00 00 03 00 00 DF 81 25 06 00 00 00 05 00 00 DF 81 26 06 00 00 00 00 10 00 DF 81 2C 01 00 9F 09 02 00 02 9F 15 02 11 11 9F 16 00 9F 1E 08 30 30 30 30 30 30 30 30 9F 33 00 9F 35 01 22 9F 40 05 00 00 00 00 00 9F 4E 00 9F 6D 02 00 01 9F 7E 00 DF EE 0F 01 01 DF EE 37 01 03 DF EE 38 01 00 DF 81 1B 01 40 DF EF 46 02 9F 02 DF EF 4F 02 9F 02 DF EF 4E 02 9F 02", 10000),
+    "cfg mc aid grp1 (payment)": ("04 02 FF E4 01 01 9F 06 07 A0 00 00 00 04 10 10 FF E1 01 01 FF E5 01 10 FF E9 03 02 00 01 FF EA 01 02 FF E3 01 40", 10000),
+    "cfg mc aid grp1 (payment) (NEO2)": ("04 02 DF EE 2D 01 80 9F 06 07 A0 00 00 00 04 10 10 DF EE 4B 01 01 DF EE 2E 01 10 DF EE 54 03 02 00 80 DF EE 59 01 02 DF EE 4D 01 40", 10000),
+    "set param default": ("04 09", 5000),
 }
 
 # Expected replies (?? = any byte, ** = optional byte)
@@ -43,6 +58,8 @@ RX = {
 YES = 6
 NO = 7
 replies = []         # replies of the last command
+watch = Stopwatch.StartNew()
+wait_from = 0        # start time of the next wait(), in ms
 
 
 def log(text):
@@ -62,6 +79,8 @@ def warn(text):
 
 
 def pause(ms):
+    global wait_from
+    wait_from = wait_from + ms          # the next wait() starts after this pause
     time.sleep(ms / 1000.0)
 
 
@@ -72,14 +91,41 @@ def summary():
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
 
+def poll(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    try:
+        reply = str(DL.GetResponse(ms) or "")
+    except Exception:
+        reply = ""
+    reply = " ".join(re.findall("..", "".join(reply.upper().split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
 def send(name):
     # Send a command of the .txt file and keep its replies for wait()
+    global wait_from
+    for i in range(20):                 # frames that arrived before this command do not count
+        if not poll(50):
+            break
     del replies[:]
+    wait_from = watch.Elapsed.TotalMilliseconds
     key = find(name, TIDS)
     if key is None:
         warn("Send sequence not found: [" + name + "]")
         return
-    if DL.SendCommand(TIDS[key]):
+    try:
+        ok = DL.SendCommand(TIDS[key])
+    except Exception as e:
+        # SendCommand can throw after frames were read with GetResponse: send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + TIDS[key] + ") failed (" + str(e) + "), sent with SendIOCommand")
+        body, timeout = COMMANDS[TIDS[key]]
+        wait_from = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand("IDG", body, timeout, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - wait_from < timeout
+    if ok:
         for i in range(10):
             try:
                 reply = DL.Get_RXResponse(i)
@@ -93,20 +139,29 @@ def send(name):
 
 
 def wait(name, limit_ms, count=1):
-    # Check the replies of the last send(): 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
+    # 1 = expected reply received, 0 = not.
+    # A display message (61-01) can arrive before the reply: keep listening until the Docklight limit.
+    global wait_from
     key = find(name, RX)
     if key is None:
         warn("Receive sequence not found: [" + name + "]")
         return 0
-    name = key
-    pattern = RX[name]
-    hits = [i for i in range(len(replies)) if matches(replies[i], pattern)]
-    first = hits[0] if hits else 0
-    if DL.Check_RXResponse(first, pattern, False) and len(hits) >= count:
-        DL.SetWindowText("Green", "[" + name + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + name + "] not received")
+    until = wait_from + limit_ms
+    while True:
+        now = watch.Elapsed.TotalMilliseconds
+        if len([r for r in replies if matches(r, RX[key])]) >= count:
+            wait_from = max(wait_from, now)
+            DL.SetWindowText("Green", "[" + key + "] received")
+            return 1
+        if now >= until:
+            break
+        reply = poll(max(1, int(min(100, until - now))))
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    wait_from = until
+    DL.SetWindowText("Orange", "[" + key + "] not received")
     return 0
 
 

@@ -2,6 +2,7 @@
 # Converted from MF000100.pts. Card: MIFARE Classic 1K.
 # Commands sent by name: command and timeout are in MF000100.txt (TID:...).
 
+import re
 import time
 from System.Diagnostics import Stopwatch
 
@@ -25,9 +26,43 @@ spent_ms = 0         # response time of the last command
 watch = Stopwatch.StartNew()
 
 
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
+
+
+def wait_answer(start, timeout_ms):
+    # Only display messages (61-01) so far: the answer of the reader comes after them
+    while not replies and not DL.bIsStopRun and watch.Elapsed.TotalMilliseconds - start < timeout_ms:
+        reply = read_frame(100)
+        if reply and reply[30:35] != "61 01":
+            replies.append(reply)
+        elif not reply:
+            time.sleep(0.01)
+
+
 def send(name, command, timeout_ms):
     # Send a command of the .txt file by its name.
     # command and timeout_ms are only used when NGAT cannot run the name.
+    drain()
     start = now_ms()
     try:
         answered = DL.SendCommand(name)
@@ -35,17 +70,18 @@ def send(name, command, timeout_ms):
         DL.SetWindowText("Orange", "SendCommand(%s) failed (%s): command sent directly" % (name, e))
         send_block(name, command, timeout_ms)
         return
-    keep_replies(name, start, answered)
+    keep_replies(name, start, answered, timeout_ms)
 
 
 def send_block(name, command, timeout_ms):
     # Send a command directly (used for commands that contain a block number)
+    drain()
     start = now_ms()
     DL.SendIOCommand("IDG", command, timeout_ms, 1)
-    keep_replies(name, start, now_ms() - start < timeout_ms)
+    keep_replies(name, start, now_ms() - start < timeout_ms, timeout_ms)
 
 
-def keep_replies(name, start, answered):
+def keep_replies(name, start, answered, timeout_ms):
     # Copy the replies from NGAT. Without an answer NGAT still holds the previous replies.
     global spent_ms
     spent_ms = now_ms() - start
@@ -58,7 +94,11 @@ def keep_replies(name, start, answered):
             reply = " ".join(str(DL.Get_RXResponse(i) or "").upper().split())
             if not reply:
                 break
-            replies.append(reply)
+            if reply[30:35] != "61 01":
+                replies.append(reply)
+        if not replies:
+            wait_answer(start, timeout_ms)
+            spent_ms = now_ms() - start
     if not replies:
         DL.SetWindowText("Orange", "[" + name + "] no response")
 
@@ -66,7 +106,7 @@ def keep_replies(name, start, answered):
 def wait(name, limit_ms):
     # Check the replies of the last command: 1 = expected reply received in time, 0 = not
     hits = [i for i, reply in enumerate(replies) if RX[name] in reply]
-    if not hits or not DL.Check_RXResponse(hits[0], RX[name], False):
+    if not hits:
         DL.SetWindowText("Orange", "[" + name + "] not received")
         return 0
     if spent_ms > limit_ms:
@@ -156,6 +196,9 @@ else:
     DL.fails = DL.fails + 1
     DL.SetWindowText("Red", "***** FAIL ***** Result = FAILED")
 
+if DL.bIsStopRun and DL.fails == 0:
+    DL.fails = 1
+    DL.SetWindowText("Red", "***** FAIL ***** Stopped by the user")
 if DL.fails + DL.warnings > 0:
     DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
 else:

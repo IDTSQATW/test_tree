@@ -1,10 +1,12 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
+import re
 import sys
 import time
 RetOfStep = True
 Result= True
 CTresultcode = ""
+Finished = False		# True = the 60-12 result was received
 
 Key='0123456789abcdeffedcba9876543210'
 MacKey='0123456789abcdeffedcba9876543210'
@@ -18,29 +20,58 @@ if lcdtype == 1:
 else:
 	DL.SetWindowText("Green", "*** The project has NO LCD ***")
 
-# Set the data encryption back to the default (AES DUKPT management, AES-128 data key)
+def poll(ms):
+	# Read one frame that arrives without a new command, "" = nothing
+	try:
+		reply = DL.GetResponse(ms)
+	except Exception:
+		reply = ""
+	reply = " ".join(re.findall("..", "".join(str(reply or "").upper().split())))
+	if reply != "":
+		DL.SetWindowText("Black", "RX: " + reply)
+	return reply
+
+def drain():
+	# Late 61-01 display messages must not be taken as the reply of the next command
+	for i in range(20):
+		if poll(50) == "":
+			break
+
+def ask_c7(cmd):
+	# Send a C7 command, give its own reply back (other frames are skipped)
+	drain()
+	try:
+		DL.SendIOCommand("IDG", cmd, 2000, 1)
+		reply = str(DL.Get_RXResponse(0) or "")
+	except Exception:
+		reply = ""
+	end = time.time() + 1
+	while "56 69 56 4F 74 65 63 68 32 00 C7" not in reply and time.time() < end:
+		reply = poll(100)
+	return reply
+
+# Set the data encryption back to the default (AES DUKPT management, AES-128 data key) and read it back
 def set_default_encryption():
-	tid = 'C7-A2 AES DUKPT manage_AES-128, Data key both ways (default)'
 	cmd = "C7 A2 01 00 01 02 00 00 00 00"
-	try:
-		if DL.SendCommand(tid) and DL.Check_RXResponse("C7 00 00 00"):
+	for i in range(2):
+		if i == 1:
+			# The reader may still be in a transaction: cancel it, then try once more
+			try:
+				DL.SendIOCommand("IDG", "05 01", 5000, 1)
+			except Exception:
+				pass
 			time.sleep(1)
+		ask_c7(cmd)
+		time.sleep(1)
+		if "C7 00 00 06 01 02 00 00 00 00" in ask_c7("C7 A3 01 00"):
+			DL.SetWindowText("Green", "The reader is back to the default encryption (AES DUKPT, AES-128)")
 			return
-	except Exception:
-		pass
-	# The reader may still be in a transaction: cancel it, then try once more
-	try:
-		DL.SendIOCommand("IDG", "05 01", 5000, 1)
-		DL.SendIOCommand("IDG", cmd, 5000, 1)
-		if DL.Check_RXResponse("C7 00 00 00"):
-			time.sleep(1)
-			return
-	except Exception:
-		pass
+	DL.fails=DL.fails+1
 	DL.SetWindowText("red", "The reader is NOT back to the default encryption (AES DUKPT, AES-128), please send: " + cmd)
 
 # The default encryption is always set at the end, also when the test fails or stops
 try:
+	drain()		# a late message of the test before must not be taken as the first reply
 	# Encryption Type -- TransArmor AES
 	if (Result):
 		RetOfStep = DL.SendCommand('C7-A2 AES DUKPT manage_AES-128 with TransArmor AES, Data key both ways')
@@ -178,12 +209,15 @@ try:
 			
 					# Tags 9F39/ FFEE01/ DFEE26
 					if Tag9F39 != "05": 
+						DL.fails=DL.fails+1
 						DL.SetWindowText("Red", "Tag 9F39: FAIL")
 		
 					if TagFFEE01 != "DFEE300101": 
+						DL.fails=DL.fails+1
 						DL.SetWindowText("Red", "Tag FFEE01: FAIL")
 		
 					if TagDFEE26 != "E407": 
+						DL.fails=DL.fails+1
 						DL.SetWindowText("Red", "Tag DFEE26: FAIL")
 	else:
 		DL.fails=DL.fails+1
@@ -205,6 +239,7 @@ try:
 			if (Result):
 				Result = DL.Check_StringAB(alldata, '56 69 56 4F 74 65 63 68 32 00 60 00')
 				if (Result):
+					Finished = True
 					ksn = DL.GetTLV(alldata,"DFEE12")
 				
 					Tag9F39 = DL.GetTLV(alldata,"9F39")
@@ -213,15 +248,24 @@ try:
 					
 					# Tags 9F39/ FFEE01/ DFEE26
 					if Tag9F39 != "05": 
+						DL.fails=DL.fails+1
 						DL.SetWindowText("Red", "Tag 9F39: FAIL")
 		
 					if TagFFEE01 != "DFEE300101": 
+						DL.fails=DL.fails+1
 						DL.SetWindowText("Red", "Tag FFEE01: FAIL")
 		
 					if TagDFEE26 != "E407": 
+						DL.fails=DL.fails+1
 						DL.SetWindowText("Red", "Tag DFEE26: FAIL")
 	else:
 		DL.fails=DL.fails+1
+	if Finished == False and DL.fails == 0:
+		DL.fails=DL.fails+1
+		DL.SetWindowText("Red", "The transaction (60-10, 60-11, 60-12) is not completed: FAIL")
+except Exception as e:
+	DL.fails=DL.fails+1
+	DL.SetWindowText("Red", "Script error: " + str(e))
 finally:
 	set_default_encryption()
 

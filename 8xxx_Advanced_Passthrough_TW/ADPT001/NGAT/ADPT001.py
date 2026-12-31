@@ -27,7 +27,19 @@ YES = 6
 NO = 7
 replies = []         # replies of the last command
 spent_ms = 0         # response time of the last command
+HEADER = "56 69 56 4F 74 65 63 68 32 00"
+after_message = False   # True: a display message (61-01) came before the reply
 watch = Stopwatch.StartNew()
+# Commands, timeouts and protocols (same as in the .txt file), used if SendCommand fails
+COMMANDS = {
+    "emea ui": ("04 00 FF F8 01 03", 5000, "IDG"),
+    "PassThrough Start": ("2C 01 01", 10000, "IDG"),
+    "NCR Pass Through - Antenna ON, 1 Beep, LED 1 ON": ("2C 0B 19 00 01 01 01 00 00", 10000, "IDG"),
+    "PassThrough Stop": ("2C 01 00", 10000, "IDG"),
+    "poll on demand": ("01 01 01", 5000, "IDG"),
+    "auto poll": ("01 01 00", 2000, "IDG"),
+    "Raw 2C 01 00": ("2C 01 00", 5000, "IDG"),
+}
 
 
 def log(text):
@@ -57,6 +69,64 @@ def summary():
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
 
+def get_frames(ms):
+    # Frames that arrive without a new command. No log in here: the time is measured.
+    if DL.bIsStopRun:
+        return []
+    try:
+        data = "".join(str(DL.GetResponse(ms) or "").upper().split())
+    except Exception:
+        data = ""
+    frames = []
+    for part in data.split(HEADER.replace(" ", ""))[1:]:
+        frames.append(HEADER + " " + " ".join(part[k:k + 2] for k in range(0, len(part), 2)))
+    return frames
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for k in range(20):
+        frames = get_frames(50)
+        if not frames:
+            break
+        for frame in frames:
+            DL.SetWindowText("Black", "RX data (before the command): " + frame)
+
+
+def read_on(start, timeout_ms):
+    # If only a display message (61-01) came, read the reply of the command at once.
+    # The time is measured from the start of the command, so it is never shorter than the real time.
+    global spent_ms, after_message
+    after_message = False
+    if not replies or [reply for reply in replies if not reply.startswith(HEADER + " 61 ")]:
+        return
+    after_message = True
+    first = len(replies)
+    late = []
+    while not late and watch.Elapsed.TotalMilliseconds - start < timeout_ms and not DL.bIsStopRun:
+        frames = get_frames(20)
+        spent_ms = watch.Elapsed.TotalMilliseconds - start
+        replies.extend(frames)
+        late = [frame for frame in frames if not frame.startswith(HEADER + " 61 ")]
+    for reply in replies[first:]:
+        DL.SetWindowText("Black", "RX data: " + reply)
+
+
+def send_command(tid):
+    # Returns (True if there is a reply, start time)
+    start = watch.Elapsed.TotalMilliseconds
+    try:
+        return DL.SendCommand(tid), start
+    except Exception as e:
+        # SendCommand can throw after frames were read with GetResponse: send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + tid + ") failed (" + str(e) + "), sent with SendIOCommand")
+        body, timeout_ms, protocol = COMMANDS[tid]
+        start = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand(protocol, body, timeout_ms, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        return watch.Elapsed.TotalMilliseconds - start < timeout_ms, start
+
+
 def send(name):
     # Send a command of the .txt file and keep its replies for wait()
     global spent_ms
@@ -65,8 +135,7 @@ def send(name):
     if key is None:
         warn("Send sequence not found: [" + name + "]")
         return
-    start = watch.Elapsed.TotalMilliseconds
-    ok = DL.SendCommand(TIDS[key])
+    ok, start = send_command(TIDS[key])
     spent_ms = watch.Elapsed.TotalMilliseconds - start
     if ok:
         for i in range(10):
@@ -79,6 +148,7 @@ def send(name):
             replies.append(" ".join(str(reply).upper().split()))
     else:
         DL.SetWindowText("Orange", "[" + key + "] no response")
+    read_on(start, COMMANDS[TIDS[key]][1])
 
 
 def wait(name, limit_ms, count=1):
@@ -92,7 +162,7 @@ def wait(name, limit_ms, count=1):
     pattern = RX[name]
     hits = [i for i in range(len(replies)) if matches(replies[i], pattern)]
     first = hits[0] if hits else 0
-    if DL.Check_RXResponse(first, pattern, False) and len(hits) >= count:
+    if len(hits) >= count and (after_message or DL.Check_RXResponse(first, pattern, False)):
         if spent_ms > limit_ms:
             DL.SetWindowText("Red", "[" + name + "] received in %d ms, limit %d ms => too slow" % (int(spent_ms), int(limit_ms)))
             return 0
@@ -104,7 +174,9 @@ def wait(name, limit_ms, count=1):
 
 def yes_no(text, title=""):
     # OK = Yes, Cancel = No
-    if DL.ShowMessageBox(title, text, 0) == 1:
+    answer = DL.ShowMessageBox(title, text, 0)
+    drain()
+    if answer == 1:
         return YES
     return NO
 
@@ -138,6 +210,7 @@ check = 0
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: ADPT001")
+drain()
 result = 1
 
 if result:

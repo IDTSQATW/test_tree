@@ -8,6 +8,7 @@
 import sys
 import time
 import re
+from System.Diagnostics import Stopwatch
 
 HDR = "56 69 56 4F 74 65 63 68 32 00"
 
@@ -17,6 +18,7 @@ CMD = {
     "Burst OFF": "04 00 FF F7 01 00",
     "Burst OFF (NEO2)": "04 00 DF EE 7E 01 00",
     "04-09": "04 09",
+    "05-01 Cancel": "05 01",
     "60-16 Contact Set ICS Identification (04)": "60 16 04",
     "60-06 4C config": "60 06 18 00 5F 36 01 02 9F 1A 02 08 40 9F 35 01 25 9F 33 03 60 08 C8 9F 40 05 60 00 F0 50 01 9F 1E 08 54 65 72 6D 69 6E 61 6C 9F 15 02 12 34 9F 16 0F 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 9F 1C 08 38 37 36 35 34 33 32 31 9F 4E 22 31 30 37 32 31 20 57 61 6C 6B 65 72 20 53 74 2E 20 43 79 70 72 65 73 73 2C 20 43 41 20 2C 55 53 41 2E DF 26 01 01 DF 10 08 65 6E 66 72 65 73 7A 68 DF 11 01 01 DF 27 01 00 DF EE 15 01 01 DF EE 16 01 00 DF EE 17 01 05 DF EE 18 01 80 DF EE 1E 08 D0 9C 20 F0 C2 0E 14 00 DF EE 1F 01 80 DF EE 1B 08 30 30 30 31 30 35 30 30 DF EE 20 01 3C DF EE 21 01 0A DF EE 22 03 32 3C 3C",
     "60-03 Contact Set Application Data (VISA)": "60 03 07 00 A0 00 00 00 03 10 10 0F 00 9F 01 06 56 49 53 41 30 30 5F 57 01 00 5F 2A 02 08 40 9F 09 02 00 96 5F 36 01 02 9F 1B 04 00 00 3A 98 DF 25 03 9F 37 04 DF 28 03 9F 08 02 DF EE 15 01 01 DF 13 05 00 00 00 00 00 DF 14 05 00 00 00 00 00 DF 15 05 00 00 00 00 00 DF 18 01 00 DF 17 04 00 00 27 10 DF 19 01 00",
@@ -49,24 +51,42 @@ RX = {
 fail_log = []   # failed items, shown in red in the final summary
 
 
-def responses():
-    # All responses NGAT received for the last command, as "XX XX ..." strings
-    out = []
-    for i in range(10):
-        try:
-            r = DL.Get_RXResponse(i)
-        except Exception:
-            break
-        if r is None or str(r).strip() == "":
-            break
-        out.append(" ".join(str(r).upper().split()))
+def split_frames(text):
+    # "XX XX ..." strings, one for each frame in the text
+    text = " ".join(re.findall("..", "".join(str(text or "").upper().split())))
+    return [(HDR + part).strip() for part in text.split(HDR)[1:]]
+
+
+def read_frames(ms):
+    # Frames that arrive without a new command, [] = nothing
+    if DL.bIsStopRun:
+        raise Exception("Stopped by the user")
     try:
-        late = DL.GetResponse()
-        if late is not None and str(late).strip() != "":
-            out.append(" ".join(str(late).upper().split()))
+        text = str(DL.GetResponse(ms) or "")
     except Exception:
-        pass
-    return out
+        text = ""
+    if "stopped" in text.lower():
+        raise Exception("Stopped by the user")
+    frames = split_frames(text)
+    for frame in frames:
+        DL.SetWindowText("Black", "RX data: " + frame)
+    return frames
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frames(50):
+            break
+
+
+def answered(name, rsp_list):
+    # True when the answer to the command is there. A display message (61-01) or a
+    # first response (status 63) is not the answer: the reader still waits for the card.
+    for r in rsp_list:
+        if r[30:32] == CMD[name][:2] and r[33:35] != "63":
+            return True
+    return False
 
 
 def has(pattern, rsp_list):
@@ -85,14 +105,42 @@ def has(pattern, rsp_list):
     return False
 
 
-def send(name, tmo, count=1):
+def send(name, tmo):
+    # Send a command and listen until its answer is there, at most tmo ms
     DL.SetWindowText("Black", "")
     DL.SetWindowText("Blue", "--- " + name)
+    drain()
+    # NGAT must not wait long for the first frame of 02-40, the rest is read below
+    first = min(tmo, 1000) if name.startswith("02-40") else tmo
+    rsp = []
+    watch = Stopwatch.StartNew()
     try:
-        DL.SendIOCommand("IDG", CMD[name], tmo, count)
+        DL.SendIOCommand("IDG", CMD[name], first, 1)
     except Exception as e:
+        if DL.bIsStopRun:
+            raise Exception("Stopped by the user")
         DL.SetWindowText("Orange", "Send error on [" + name + "]: " + str(e))
-    return responses()
+        return rsp
+    # No reply in time: NGAT still holds the reply of the previous command, do not use it
+    if watch.Elapsed.TotalMilliseconds < first:
+        for i in range(10):
+            try:
+                frames = split_frames(DL.Get_RXResponse(i))
+            except Exception:
+                break
+            if not frames:
+                break
+            rsp += frames
+    while not answered(name, rsp) and watch.Elapsed.TotalMilliseconds < tmo:
+        frames = read_frames(100)
+        rsp += frames
+        if not frames:
+            time.sleep(0.01)
+    if name.startswith("02-40") and not answered(name, rsp):
+        # The reader still waits for a card and would refuse the next commands
+        DL.SetWindowText("Orange", "No answer to 02-40 within " + str(tmo) + " ms, the transaction is cancelled")
+        send("05-01 Cancel", 3000)
+    return rsp
 
 
 def fail(item, rsp=None):
@@ -113,8 +161,8 @@ def check(rsp, key, item):
     return False
 
 
-def step(name, key, tmo, tag, count=1):
-    return check(send(name, tmo, count), key, tag + " " + name)
+def step(name, key, tmo, tag):
+    return check(send(name, tmo), key, tag + " " + name)
 
 
 def prompt(text):
@@ -242,19 +290,19 @@ try:
             if ct and result:
                 prompt("Click OK -> tap card -> Insert card (EMV Test Card V2 T=0)")
                 if i == 1:
-                    rsp = send("02-40 (10 sec) (NEO2-CT only)", 10000, 2)
+                    rsp = send("02-40 (10 sec) (NEO2-CT only)", 10000)
                 else:
                     result = step("DFEF37 = enable CT only", "04 00", 10000, tag)
                     time.sleep(0.2)
-                    rsp = send("02-40 w/o DFEF37", 10000, 2) if result else None
+                    rsp = send("02-40 w/o DFEF37", 10000) if result else None
                 if rsp is not None:
                     result = check(rsp, "60-10 rx", tag + " CT only 02-40")
                     time.sleep(1)
                     if result:
-                        result = step("60-11 CT Authenticate Transaction (NEO)", "60-11 rx", 10000, tag, 2)
+                        result = step("60-11 CT Authenticate Transaction (NEO)", "60-11 rx", 10000, tag)
                         time.sleep(1)
                         if result:
-                            result = step("60-12 CT Apply Host Response (NEO)", "60-12 rx", 10000, tag, 2)
+                            result = step("60-12 CT Apply Host Response (NEO)", "60-12 rx", 10000, tag)
                             time.sleep(1)
                 if not operator_check("Does LCD/ LED indicate this transaction for CT ONLY?", tag + " CT only"):
                     result = False
@@ -263,5 +311,5 @@ try:
         send("04-09", 10000)
         time.sleep(0.5)
 except Exception as e:
-    fail("Script error: " + str(e))
+    fail(str(e) if DL.bIsStopRun else "Script error: " + str(e))
 summary()

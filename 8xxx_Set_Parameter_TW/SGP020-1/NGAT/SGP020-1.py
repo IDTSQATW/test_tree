@@ -35,6 +35,20 @@ no_reply_since = None
 watch = Stopwatch.StartNew()
 
 
+RESET_LIMIT_MS = 1500   # 04-09: the reply must come in less than 1500 ms
+
+
+def check_reset_time(ms):
+    # ms = time from the 04-09 command to its reply, None = no reply. Too slow = FAIL, the test goes on.
+    if ms is None:
+        if not DL.bIsStopRun:
+            fail("04-09: no reply, limit: less than %d ms" % RESET_LIMIT_MS)
+    elif ms >= RESET_LIMIT_MS:
+        fail("04-09: reply after %d ms, limit: less than %d ms" % (ms, RESET_LIMIT_MS))
+    else:
+        DL.SetWindowText("Green", "04-09: reply after %d ms, limit: less than %d ms" % (ms, RESET_LIMIT_MS))
+
+
 def send(name, timeout_ms):
     # SendIOCommand is used because SendCommand can fail after a command without reply
     global received, no_reply_since, quiet_until
@@ -43,6 +57,8 @@ def send(name, timeout_ms):
     del replies[:]
     if now_ms() - start < timeout_ms:       # else: no reply, the slots still hold the previous one
         read_replies()
+    if COMMANDS[name] == "04 09":
+        check_reset_time(answer_time(start, timeout_ms))
     received += " " + " ".join(replies)
     if replies:
         no_reply_since = None
@@ -51,6 +67,22 @@ def send(name, timeout_ms):
         DL.SetWindowText("Orange", "[" + name + "] no response")
         no_reply_since = start
         quiet_until = now_ms() + 3000
+
+
+def answer_time(start, timeout_ms):
+    # Time from the command to its answer in ms, None = no answer.
+    # A display message (61-01) can come first: listen for the answer.
+    if [1 for reply in replies if reply[30:35] != "61 01"]:
+        return DL.nSpentTime
+    while not DL.bIsStopRun and now_ms() - start < timeout_ms:
+        reply = poll(100)
+        if reply:
+            replies.append(reply)
+            if reply[30:35] != "61 01":
+                return now_ms() - start
+        else:
+            time.sleep(0.01)
+    return None
 
 
 def wait(name, limit_ms):

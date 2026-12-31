@@ -2,6 +2,7 @@
 # must reboot at that time.
 # Converted from RTC300.pts. SRED reader only. Commands are also in RTC300.txt.
 
+import re
 import time
 from System.Diagnostics import Stopwatch
 
@@ -19,11 +20,45 @@ replies = []         # replies of the last command
 watch = Stopwatch.StartNew()
 
 
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
+
+
+def wait_answer(start, timeout_ms):
+    # Only display messages (61-01) so far: the answer of the reader comes after them
+    while not replies and not DL.bIsStopRun and watch.Elapsed.TotalMilliseconds - start < timeout_ms:
+        reply = read_frame(100)
+        if reply and reply[30:35] != "61 01":
+            replies.append(reply)
+        elif not reply:
+            time.sleep(0.01)
+
+
 def send(name, command, timeout_ms):
     # Always SendIOCommand: on the real reader DL.SendCommand failed with "Object reference not set".
     # After a send error (ex. the reader reboots): reconnect and try once more.
     del replies[:]
     for attempt in (1, 2):
+        drain()
         before = read_slots()
         start = now_ms()
         try:
@@ -38,7 +73,8 @@ def send(name, command, timeout_ms):
         # Without an answer NGAT still holds the replies of the previous command: do not use them
         frames = read_slots()
         if now_ms() - start < timeout_ms or frames != before:
-            replies.extend(frames)
+            replies.extend([frame for frame in frames if frame[30:35] != "61 01"])
+            wait_answer(start, timeout_ms)
         break
     if not replies:
         DL.SetWindowText("Orange", "[" + name + "] no response")
@@ -75,7 +111,7 @@ def wait(name):
     # Check the replies of the last command: 1 = expected reply received, 0 = not
     # (the response time is not checked)
     hits = [i for i, reply in enumerate(replies) if RX[name] in reply]
-    if hits and DL.Check_RXResponse(hits[0], RX[name], False):
+    if hits:
         DL.SetWindowText("Green", "[" + name + "] received")
         return 1
     DL.SetWindowText("Orange", "[" + name + "] not received")
@@ -204,6 +240,9 @@ if time_changed:
 if not result and DL.fails == 0:
     fail("Final result = FAILED")
 
+if DL.bIsStopRun and DL.fails == 0:
+    DL.fails = 1
+    DL.SetWindowText("Red", "***** FAIL ***** Stopped by the user")
 if DL.fails + DL.warnings > 0:
     DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
 else:

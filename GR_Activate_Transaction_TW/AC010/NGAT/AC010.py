@@ -1,6 +1,7 @@
 # AC010: converted from AC010.pts
 import re
 import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
@@ -13,6 +14,14 @@ TIDS = {
     "Get Parameter": "Get Parameter",
 }
 
+# Commands and timeouts (same as in the .txt file), used only if SendCommand fails
+COMMANDS = {
+    "Poll on Demand": ("01 01 01", 10000),
+    "Change Date": ("04 00 9A 03 21 10 10", 10000),
+    "Activate Transaction": ("02 01 0A 9F 02 06 00 00 00 00 11 11 5F 2A 02 09 78 9A 03 09 09 09 9F 21 03 10 10 58 9F 1A 02 09 78 9C 01 20", 10000),
+    "Get Parameter": ("03 02", 10000),
+}
+
 # Expected replies (?? = any byte, ** = optional byte)
 RX = {
     "Poll Response": "56 69 56 4F 74 65 63 68 32 00 01 00 00 00 12 53",
@@ -22,6 +31,8 @@ RX = {
     "02-01 rx": "56 69 56 4F 74 65 63 68 32 00 02",
 }
 replies = []         # replies of the last command
+watch = Stopwatch.StartNew()
+wait_from = 0        # start time of the next wait(), in ms
 check_point = []
 
 
@@ -42,6 +53,8 @@ def warn(text):
 
 
 def pause(ms):
+    global wait_from
+    wait_from = wait_from + ms          # the next wait() starts after this pause
     time.sleep(ms / 1000.0)
 
 
@@ -60,14 +73,41 @@ def summary():
         DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
 
 
+def poll(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    try:
+        reply = str(DL.GetResponse(ms) or "")
+    except Exception:
+        reply = ""
+    reply = " ".join(re.findall("..", "".join(reply.upper().split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
 def send(name):
     # Send a command of the .txt file and keep its replies for wait()
+    global wait_from
+    for i in range(20):                 # frames that arrived before this command do not count
+        if not poll(50):
+            break
     del replies[:]
+    wait_from = watch.Elapsed.TotalMilliseconds
     key = find(name, TIDS)
     if key is None:
         warn("Send sequence not found: [" + name + "]")
         return
-    if DL.SendCommand(TIDS[key]):
+    try:
+        ok = DL.SendCommand(TIDS[key])
+    except Exception as e:
+        # SendCommand can throw after frames were read with GetResponse: send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + TIDS[key] + ") failed (" + str(e) + "), sent with SendIOCommand")
+        body, timeout = COMMANDS[TIDS[key]]
+        wait_from = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand("IDG", body, timeout, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - wait_from < timeout
+    if ok:
         for i in range(10):
             try:
                 reply = DL.Get_RXResponse(i)
@@ -81,20 +121,29 @@ def send(name):
 
 
 def wait(name, limit_ms, count=1):
-    # Check the replies of the last send(): 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
+    # 1 = expected reply received, 0 = not.
+    # A display message (61-01) can arrive before the reply: keep listening until the Docklight limit.
+    global wait_from
     key = find(name, RX)
     if key is None:
         warn("Receive sequence not found: [" + name + "]")
         return 0
-    name = key
-    pattern = RX[name]
-    hits = [i for i in range(len(replies)) if matches(replies[i], pattern)]
-    first = hits[0] if hits else 0
-    if DL.Check_RXResponse(first, pattern, False) and len(hits) >= count:
-        DL.SetWindowText("Green", "[" + name + "] received")
-        return 1
-    DL.SetWindowText("Orange", "[" + name + "] not received")
+    until = wait_from + limit_ms
+    while True:
+        now = watch.Elapsed.TotalMilliseconds
+        if len([r for r in replies if matches(r, RX[key])]) >= count:
+            wait_from = max(wait_from, now)
+            DL.SetWindowText("Green", "[" + key + "] received")
+            return 1
+        if now >= until:
+            break
+        reply = poll(max(1, int(min(100, until - now))))
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    wait_from = until
+    DL.SetWindowText("Orange", "[" + key + "] not received")
     return 0
 
 

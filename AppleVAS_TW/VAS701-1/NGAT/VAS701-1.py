@@ -2,9 +2,30 @@
 # The commands and their timeouts are in VAS701-1.txt.
 import re
 import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
+
+# Commands and timeouts (same as in the .txt file), used only if SendCommand fails
+COMMANDS = {
+    "Erase All Keys": ("83 00", 2000),
+    "Load Plaintext KPK Component (the 1st)": ("80 00 30 41 33 46 45 44 41 45 38 31 42 41 39 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 30 30 38 30 35 30 44 43 38 41 45 35 44 34 31 46 30 31 33 37 31 34 35 39 38 38 46 41 35 42 36 43 36 32 31 45 34 31 37 39 31 37 35 34 38 32 37 35 30 36 31 33 32 33 34 39 38 37 31 32 30 32 33 34 30 30 30 30 30 30 30 30", 2000),
+    "Load Plaintext KPK Component (the last)": ("80 00 31 36 36 31 41 39 39 45 38 31 42 41 39 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 30 30 38 30 34 37 41 38 42 45 33 41 31 45 30 44 42 35 38 42 42 46 38 30 32 42 35 41 33 43 32 46 41 31 34 34 36 34 32 32 37 37 34 31 37 34 32 34 33 36 36 37 32 33 41 39 39 37 31 32 36 32 33 34 30 30 30 30 30 30 30 30", 2000),
+    "Load KPK": ("80 01 41 30 30 38 38 4B 30 54 44 30 30 4E 30 30 30 30 36 39 45 38 38 37 32 30 32 35 32 42 39 41 30 37 36 39 39 45 39 42 46 30 45 33 35 30 33 30 46 36 35 43 36 34 41 46 44 36 42 38 44 38 34 39 38 30 36 44 36 45 31 42 34 45 36 44 35 41 32 34 34 39 38 30 36 46 35 44 32 33", 2000),
+    "Load DUKPT key (key index 5)": ("81 00 05 41 30 31 31 32 44 30 54 45 30 30 4E 30 31 30 30 4B 53 31 38 36 32 39 39 34 39 30 31 32 43 30 30 30 34 36 30 30 30 30 30 39 30 38 35 31 38 37 34 39 36 38 34 42 45 38 42 38 36 31 38 38 45 35 33 41 37 44 33 34 44 33 38 34 36 42 31 41 30 39 35 41 45 39 38 43 31 42 39 37 34 35 37 41 44 42 45 38 32 43 36 35 42 37 41 41 42 44 36 36 37 32 46", 2000),
+    "Get Data Encryption (C7-37)": ("C7 37", 2000),
+    "ACT - VAS Only": ("02 40 30 9F 02 06 00 00 00 00 00 01 9C 01 00 FF EE 06 18 9F 22 02 01 00 9F 26 04 00 00 00 02 9F 2B 05 01 00 00 00 00 DF 01 01 01 DF EF 37 01 02", 5000),
+    "04-00 w/ tag DFED3F = 01 (VAS data encryption ON)": ("04 00 DF ED 3F 01 01", 2000),
+    "04-00 w/ tag DFED3F = 03": ("04 00 DF ED 3F 01 03", 2000),
+    "04-00 w/ tag DFED3F = 00": ("04 00 DF ED 3F 01 00", 2000),
+    "04-09": ("04 09", 10000),
+    "04-11 load the Nando pass": ("04 11 01 01 3F A5 AA BE C7 27 53 35 18 F9 64 06 33 BC DA 51 F2 F0 19 D9 F5 37 67 54 BF 21 3F A3 47 05 B1 7D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 2000),
+    "C7-66 set private key all 00": ("C7 66 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", 2000),
+    "C7-66 Nando private key (no index)": ("C7 66 2D D3 C1 81 63 D8 32 7B F8 BB 95 63 AB E2 53 FE 2F FC 35 15 39 F0 5B 85 FB 68 3D C1 A6 10 53 DE", 2000),
+    "Burst mode OFF": ("04 00 FF F7 01 00", 3000),
+    "Burst mode OFF (NEO2)": ("04 00 DF EE 7E 01 00", 3000),
+}
 
 # Expected replies (?? = any byte, ** = optional byte)
 RX = {
@@ -25,6 +46,8 @@ RX = {
 YES = 6
 NO = 7
 replies = []         # replies of the last command
+watch = Stopwatch.StartNew()
+wait_from = 0        # start time of the next wait(), in ms
 
 
 def log(text):
@@ -37,6 +60,8 @@ def fail(text):
 
 
 def pause(ms):
+    global wait_from
+    wait_from = wait_from + ms          # the next wait() starts after this pause
     time.sleep(ms / 1000.0)
 
 
@@ -59,10 +84,37 @@ def ask_reader_type():
     return "NEO1"
 
 
-def send(tid):
+def poll(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    try:
+        reply = str(DL.GetResponse(ms) or "")
+    except Exception:
+        reply = ""
+    reply = " ".join(re.findall("..", "".join(reply.upper().split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def send(name):
     # Send a command of the .txt file and keep its replies for wait()
+    global wait_from
+    for i in range(20):                 # frames that arrived before this command do not count
+        if not poll(50):
+            break
     del replies[:]
-    if DL.SendCommand(tid):
+    wait_from = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(name)
+    except Exception as e:
+        # SendCommand can throw after frames were read with GetResponse: send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + name + ") failed (" + str(e) + "), sent with SendIOCommand")
+        body, timeout = COMMANDS[name]
+        wait_from = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand("IDG", body, timeout, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - wait_from < timeout
+    if ok:
         for i in range(10):
             try:
                 reply = DL.Get_RXResponse(i)
@@ -72,7 +124,7 @@ def send(tid):
                 break
             replies.append(" ".join(str(reply).upper().split()))
     else:
-        DL.SetWindowText("Orange", "[" + tid + "] no response")
+        DL.SetWindowText("Orange", "[" + name + "] no response")
 
 
 def matches(reply, pattern):
@@ -89,14 +141,24 @@ def matches(reply, pattern):
 
 
 def wait(name, limit_ms, count=1):
-    # Check the replies of the last send(): 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
-    pattern = RX[name]
-    hits = [i for i in range(len(replies)) if matches(replies[i], pattern)]
-    first = hits[0] if hits else 0
-    if DL.Check_RXResponse(first, pattern, False) and len(hits) >= count:
-        DL.SetWindowText("Green", "[" + name + "] received")
-        return 1
+    # 1 = expected reply received, 0 = not.
+    # A display message (61-01) can arrive before the reply: keep listening until the Docklight limit.
+    global wait_from
+    until = wait_from + limit_ms
+    while True:
+        now = watch.Elapsed.TotalMilliseconds
+        if len([r for r in replies if matches(r, RX[name])]) >= count:
+            wait_from = max(wait_from, now)
+            DL.SetWindowText("Green", "[" + name + "] received")
+            return 1
+        if now >= until:
+            break
+        reply = poll(max(1, int(min(100, until - now))))
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    wait_from = until
     DL.SetWindowText("Orange", "[" + name + "] not received")
     return 0
 

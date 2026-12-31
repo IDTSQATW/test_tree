@@ -15,6 +15,8 @@ RX = {
     "81-00 rx": "56 69 56 4F 74 65 63 68 32 00 81 00",
     "DFEC48": "DF EC 48 10 B9 FF 2D 64 91 6E 42 9A 99 0F E2 41 07 AD 18 B3",
     "04 00": "56 69 56 4F 74 65 63 68 32 00 04 00 00 00",
+    "60 60": "56 69 56 4F 74 65 63 68 32 00 60 60 00 00",
+    "60 00": "56 69 56 4F 74 65 63 68 32 00 60 00 00 00",
     "60-10 0010": "56 69 56 4F 74 65 63 68 32 00 60 00 ?? ?? ?? ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** DF EE 25 02 00 10",
     "60-11 0004": "56 69 56 4F 74 65 63 68 32 00 60 00 ?? ?? ?? ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** DF EE 25 02 00",
     "60-12 0002": "56 69 56 4F 74 65 63 68 32 00 60 00 ?? ?? ?? ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** ** DF EE 25 02 00",
@@ -41,6 +43,12 @@ COMMANDS = {
     "Auto Poll": ("01 01 00", 5000),
     "90-12 (dki same) key = 1234567890123456": ("90 12 01 31 32 33 34 35 36 37 38 39 30 31 32 33 34 35 36", 5000),
     "90-12 (rki same) key = 0123456789abcdeffedcba9876543210": ("90 12 01 01 23 45 67 89 AB CD EF FE DC BA 98 76 54 32 10", 5000),
+    "60-16 Contact Set ICS Identification (02)": ("60 16 02", 5000),
+    "60-16 Contact Set ICS Identification (04)": ("60 16 04", 5000),
+    "60-06 Contact Set Terminal Data": ("60 06 18 00 5F 36 01 02 9F 1A 02 08 40 9F 35 01 21 9F 33 03 60 28 C8 9F 40 05 F0 00 F0 A0 01 9F 1E 08 54 65 72 6D 69 6E 61 6C 9F 15 02 12 34 9F 16 0F 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 9F 1C 08 38 37 36 35 34 33 32 31 9F 4E 22 31 30 37 32 31 20 57 61 6C 6B 65 72 20 53 74 2E 20 43 79 70 72 65 73 73 2C 20 43 41 20 2C 55 53 41 2E DF 26 01 01 DF 10 08 65 6E 66 72 65 73 7A 68 DF 11 01 00 DF 27 01 00 DF EE 15 01 01 DF EE 16 01 00 DF EE 17 01 05 DF EE 18 01 80 DF EE 1E 08 D0 DC 20 D0 C4 1E 16 00 DF EE 1F 01 80 DF EE 1B 08 30 30 30 31 35 31 30 30 DF EE 20 01 3C DF EE 21 01 0A DF EE 22 03 32 3C 3C", 5000),
+    "60-06 Contact Set Terminal Data (4C)": ("60 06 18 00 5F 36 01 02 9F 1A 02 08 40 9F 35 01 25 9F 33 03 60 08 C8 9F 40 05 60 00 F0 50 01 9F 1E 08 54 65 72 6D 69 6E 61 6C 9F 15 02 12 34 9F 16 0F 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 9F 1C 08 38 37 36 35 34 33 32 31 9F 4E 22 31 30 37 32 31 20 57 61 6C 6B 65 72 20 53 74 2E 20 43 79 70 72 65 73 73 2C 20 43 41 20 2C 55 53 41 2E DF 26 01 01 DF 10 08 65 6E 66 72 65 73 7A 68 DF 11 01 01 DF 27 01 00 DF EE 15 01 01 DF EE 16 01 00 DF EE 17 01 05 DF EE 18 01 80 DF EE 1E 08 D0 9C 20 F0 C2 0E 14 00 DF EE 1F 01 80 DF EE 1B 08 30 30 30 31 30 35 30 30 DF EE 20 01 3C DF EE 21 01 0A DF EE 22 03 32 3C 3C", 5000),
+    "60-03 Contact Set Application Data (VISA)": ("60 03 07 00 A0 00 00 00 03 10 10 0F 00 9F 01 06 56 49 53 41 30 30 5F 57 01 00 5F 2A 02 08 40 9F 09 02 00 96 5F 36 01 02 9F 1B 04 00 00 3A 98 DF 25 03 9F 37 04 DF 28 03 9F 08 02 DF EE 15 01 01 DF 13 05 00 00 00 00 00 DF 14 05 00 00 00 00 00 DF 15 05 00 00 00 00 00 DF 18 01 00 DF 17 04 00 00 27 10 DF 19 01 00", 5000),
+    "60-0A Contact Set CA Public Key": ("60 0A A0 00 00 99 99 E1 01 01 F8 70 7B 9B ED F0 31 E5 8A 9F 84 36 31 B9 0C 90 D8 0E D6 95 00 00 00 03 70 00 99 C5 B7 0A A6 1B 4F 4C 51 B6 F9 0B 0E 3B FB 7A 3E E0 E7 DB 41 BC 46 68 88 B3 EC 8E 99 77 C7 62 40 7E F1 D7 9E 0A FB 28 23 10 0A 02 0C 3E 80 20 59 3D B5 0E 90 DB EA C1 8B 78 D1 3F 96 BB 2F 57 EE DD C3 0F 25 65 92 41 7C DF 73 9C A6 80 4A 10 A2 9D 28 06 E7 74 BF A7 51 F2 2C F3 B6 5B 38 F3 7F 91 B4 DA F8 AE C9 B8 03 F7 61 0E 06 AC 9E 6B", 5000),
 }
 sent_at = None          # start of a send() that got no reply
 quiet_until = 0
@@ -168,6 +176,21 @@ def invert(result):
     return 0 if result else 1
 
 
+def load_ct_data():
+    # Contact data, LCD: 4C, no LCD: 2C
+    if DL.ShowMessageBox("", "Does the reader have an LCD?\r\nOK = Yes (4C), Cancel = No (2C)", 0) == 1:
+        names = ["60-16 Contact Set ICS Identification (04)", "60-06 Contact Set Terminal Data (4C)"]
+    else:
+        names = ["60-16 Contact Set ICS Identification (02)", "60-06 Contact Set Terminal Data"]
+    for tid in names + ["60-03 Contact Set Application Data (VISA)", "60-0A Contact Set CA Public Key"]:
+        log("--- " + tid)
+        send(tid)
+        if not wait("60 00", 5000):
+            log(tid + ": FAIL!")
+            return 0
+    return 1
+
+
 def summary():
     if DL.fails + DL.warnings > 0:
         DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
@@ -226,8 +249,16 @@ if result:
             pod()
             log("--- 60-10")
             send("60-10")
-            message("Insert cad (EMV Test Card V2 T=0) --> Click OK")
-            result = wait("60-10 0010", 8000)
+            # 60 60 = data not exist: the reader has no contact data
+            if i == 1 and [x for x in replies if matches(x, RX["60 60"])]:
+                log("The reader has no contact data, load it")
+                result = load_ct_data()
+                if result:
+                    log("--- 60-10, again")
+                    send("60-10")
+            if result:
+                message("Insert cad (EMV Test Card V2 T=0) --> Click OK")
+                result = wait("60-10 0010", 8000)
             pause(200)
 
             if result and i == 1:

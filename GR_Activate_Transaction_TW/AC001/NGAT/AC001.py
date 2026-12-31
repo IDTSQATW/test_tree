@@ -1,8 +1,18 @@
 # AC001
 import re
+import time
+from System.Diagnostics import Stopwatch
 
 RetOfStep = True
 Result = True
+
+# Commands and timeouts (same as in the .txt file), used only if SendCommand fails
+COMMANDS = {
+    "Poll on Demand": ("01 01 01", 10000),
+    "Burst Off": ("04 00 FF F7 01 00", 10000),
+    "Burst Off (NEO2)": ("04 00 DF EE 7E 01 00", 10000),
+    "Activate Transaction": ("02 01 0A 9F 02 06 00 00 00 00 10 00 9A 03 07 11 21 9F 21 03 10 15 20", 10000),
+}
 
 # Expected replies (?? = any byte, ** = optional byte)
 RX = {
@@ -15,40 +25,74 @@ RX = {
 }
 
 replies = []         # replies of the last command
+watch = Stopwatch.StartNew()
+wait_from = 0        # start time of the next wait(), in ms
+
+
+def poll(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    try:
+        reply = str(DL.GetResponse(ms) or "")
+    except Exception:
+        reply = ""
+    reply = " ".join(re.findall("..", "".join(reply.upper().split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
 
 
 def send(name):
     # Send a command of the .txt file and keep its replies for wait()
+    global wait_from
+    for i in range(20):                 # frames that arrived before this command do not count
+        if not poll(50):
+            break
     del replies[:]
-    ok = DL.SendCommand(name)
+    wait_from = watch.Elapsed.TotalMilliseconds
+    try:
+        ok = DL.SendCommand(name)
+    except Exception as e:
+        # SendCommand can throw after frames were read with GetResponse: send the same command directly
+        DL.SetWindowText("Orange", "SendCommand(" + name + ") failed (" + str(e) + "), sent with SendIOCommand")
+        body, timeout = COMMANDS[name]
+        wait_from = watch.Elapsed.TotalMilliseconds
+        DL.SendIOCommand("IDG", body, timeout, 1)
+        # no reply within the timeout: NGAT still holds the previous reply, do not use it
+        ok = watch.Elapsed.TotalMilliseconds - wait_from < timeout
     if ok:
-        read_replies()
+        for i in range(10):
+            try:
+                reply = DL.Get_RXResponse(i)
+            except Exception:
+                break
+            if reply is None or str(reply).strip() == "":
+                break
+            replies.append(" ".join(str(reply).upper().split()))
     else:
         DL.SetWindowText("Orange", "[" + name + "] no response")
 
 
 def wait(name, limit_ms, count=1):
-    # Check the replies of the last command: 1 = expected reply received, 0 = not.
-    # limit_ms is the Docklight limit; the timeout in use is TIMEOUT: in the .txt file.
-    hits = [i for i, reply in enumerate(replies) if matches(reply, RX[name])]
-    first = hits[0] if hits else 0
-    if not DL.Check_RXResponse(first, RX[name], False) or len(hits) < count:
-        DL.SetWindowText("Orange", "[" + name + "] not received")
-        return 0
-    DL.SetWindowText("Green", "[" + name + "] received")
-    return 1
-
-
-def read_replies():
-    # Copy the replies of the last command from NGAT
-    for i in range(10):
-        try:
-            reply = str(DL.Get_RXResponse(i) or "")
-        except Exception:
+    # 1 = expected reply received, 0 = not.
+    # A display message (61-01) can arrive before the reply: keep listening until the Docklight limit.
+    global wait_from
+    until = wait_from + limit_ms
+    while True:
+        now = watch.Elapsed.TotalMilliseconds
+        if len([r for r in replies if matches(r, RX[name])]) >= count:
+            wait_from = max(wait_from, now)
+            DL.SetWindowText("Green", "[" + name + "] received")
+            return 1
+        if now >= until:
             break
-        if not reply.strip():
-            break
-        replies.append(" ".join(reply.upper().split()))
+        reply = poll(max(1, int(min(100, until - now))))
+        if reply:
+            replies.append(reply)
+        else:
+            time.sleep(0.01)
+    wait_from = until
+    DL.SetWindowText("Orange", "[" + name + "] not received")
+    return 0
 
 
 def log(text):

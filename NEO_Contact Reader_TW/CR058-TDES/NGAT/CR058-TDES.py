@@ -40,7 +40,20 @@ if (Result):
 # 60-10 w/ DFEF1F: 02 02 (error)
 if (Result):
 	RetOfStep = DL.SendCommand('60-10 w/ DFEF1F: 02 02 (error)')
-	if (RetOfStep):
+	# 60 60 = data not exist: the reader has no contact data, load it and send 60-10 again
+	if (RetOfStep) and "60600000" in str(DL.Get_RXResponse(0)).replace(" ", ""):
+		DL.SetWindowText("Blue", "*** The reader has no contact data, load it (LCD: 4C, no LCD: 2C) ***")
+		if lcdtype == 1:
+			ctData = ['60-16 Contact Set ICS Identification (04)', '60-06 Contact Set Terminal Data (4C)']
+		else:
+			ctData = ['60-16 Contact Set ICS Identification (02)', '60-06 Contact Set Terminal Data']
+		for tid in ctData + ['60-03 Contact Set Application Data (VISA)', '60-0A Contact Set CA Public Key']:
+			if (Result):
+				DL.SendCommand(tid)
+				Result = DL.Check_RXResponse("60 00 00 00")
+		if (Result):
+			RetOfStep = DL.SendCommand('60-10 w/ DFEF1F: 02 02 (error)')
+	if (Result) and (RetOfStep):
 		Result = DL.Check_RXResponse("60 05 00 00")			
 else:
 	DL.fails=DL.fails+1
@@ -106,8 +119,8 @@ if (Result):
 					DL.SetWindowText("red", "Tag 5A_Enc: FAIL")
 			
 			# Tags 9F39/ FFEE01/ DFEE26
-				if DL.Check_StringAB(Tag9F39, '05') == True or DL.Check_StringAB(Tag9F39, '07') == True:
-					DL.fails=DL.fails+0
+				if Tag9F39.replace(" ", "") in ("05", "07"):
+					DL.SetWindowText("blue", "Tag 9F39: PASS")
 				else:
 					DL.fails=DL.fails+1
 					DL.SetWindowText("Red", "Tag 9F39: FAIL")
@@ -144,8 +157,8 @@ if (Result):
 						TagDFEE26 = DL.GetTLV(alldata,"DFEE26")
 	
 						# Tags 9F39/ FFEE01/ DFEE26
-						if DL.Check_StringAB(Tag9F39, '05') == True or DL.Check_StringAB(Tag9F39, '07') == True: 
-							DL.fails=DL.fails+0
+						if Tag9F39.replace(" ", "") in ("05", "07"):
+							DL.SetWindowText("blue", "Tag 9F39: PASS")
 						else:
 							DL.fails=DL.fails+1
 							DL.SetWindowText("Red", "Tag 9F39: FAIL")
@@ -182,8 +195,8 @@ if (Result):
 						TagDFEE26 = DL.GetTLV(alldata,"DFEE26")
 					
 						# Tags 9F39/ FFEE01/ DFEE26
-						if DL.Check_StringAB(Tag9F39, '05') == True or DL.Check_StringAB(Tag9F39, '07') == True: 
-							DL.fails=DL.fails+0
+						if Tag9F39.replace(" ", "") in ("05", "07"):
+							DL.SetWindowText("blue", "Tag 9F39: PASS")
 						else:
 							DL.fails=DL.fails+1
 							DL.SetWindowText("Red", "Tag 9F39: FAIL")
@@ -222,8 +235,8 @@ if (Result):
 				TagDFEE26 = DL.GetTLV(alldata,"DFEE26")
 			
 				# Tags 9F39/ FFEE01/ DFEE26
-				if DL.Check_StringAB(Tag9F39, '05') == True or DL.Check_StringAB(Tag9F39, '07') == True: 
-					DL.fails=DL.fails+0
+				if Tag9F39.replace(" ", "") in ("05", "07"):
+					DL.SetWindowText("blue", "Tag 9F39: PASS")
 				else:
 					DL.fails=DL.fails+1
 					DL.SetWindowText("Red", "Tag 9F39: FAIL")
@@ -275,8 +288,8 @@ if (Result):
 				TagDFEE26 = DL.GetTLV(alldata,"DFEE26")
 			
 				# Tags 9F39/ FFEE01/ DFEE26
-				if DL.Check_StringAB(Tag9F39, '05') == True or DL.Check_StringAB(Tag9F39, '07') == True: 
-					DL.fails=DL.fails+0
+				if Tag9F39.replace(" ", "") in ("05", "07"):
+					DL.SetWindowText("blue", "Tag 9F39: PASS")
 				else:
 					DL.fails=DL.fails+1
 					DL.SetWindowText("Red", "Tag 9F39: FAIL")
@@ -312,8 +325,8 @@ if (Result):
 						TagDFEE26 = DL.GetTLV(alldata,"DFEE26")
 							
 						# Tags 9F39/ FFEE01/ DFEE26
-						if DL.Check_StringAB(Tag9F39, '05') == True or DL.Check_StringAB(Tag9F39, '07') == True: 
-							DL.fails=DL.fails+0
+						if Tag9F39.replace(" ", "") in ("05", "07"):
+							DL.SetWindowText("blue", "Tag 9F39: PASS")
 						else:
 							DL.fails=DL.fails+1
 							DL.SetWindowText("Red", "Tag 9F39: FAIL")
@@ -352,8 +365,8 @@ if (Result):
 				TagDFEE26 = DL.GetTLV(alldata,"DFEE26")
 			
 				# Tags 9F39/ FFEE01/ DFEE26
-				if DL.Check_StringAB(Tag9F39, '05') == True or DL.Check_StringAB(Tag9F39, '07') == True: 
-					DL.fails=DL.fails+0
+				if Tag9F39.replace(" ", "") in ("05", "07"):
+					DL.SetWindowText("blue", "Tag 9F39: PASS")
 				else:
 					DL.fails=DL.fails+1
 					DL.SetWindowText("Red", "Tag 9F39: FAIL")
@@ -392,8 +405,8 @@ if (Result):
 						TagDFEE26 = DL.GetTLV(alldata,"DFEE26")
 							
 						# Tags 9F39/ FFEE01/ DFEE26
-						if DL.Check_StringAB(Tag9F39, '05') == True or DL.Check_StringAB(Tag9F39, '07') == True: 
-							DL.fails=DL.fails+0
+						if Tag9F39.replace(" ", "") in ("05", "07"):
+							DL.SetWindowText("blue", "Tag 9F39: PASS")
 						else:
 							DL.fails=DL.fails+1
 							DL.SetWindowText("Red", "Tag 9F39: FAIL")

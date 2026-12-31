@@ -1,18 +1,14 @@
 
-09:58:08: If Issue ?
+14:34:41: If Issue ?
 Path_File:C:\test_tree\Custom_Quick Chip Mode_TW\PODtoQC (poll=02, DFEC4F=BT KB).txt
 Running Info>>
-[Issue Count: 2]
+[Issue Count: 1]
 [Wrong Items]
 >>>Error item ( 7 ).
 >>> Set output interface (BT)
 
->>>Error item ( 46 ).
-EXR: 56 69 56 4F 74 65 63 68 32 00 01 00 00 00
-User Judgment Fail:MESSAGECK: LED 1 is flash status
 
-
-09:58:08: >>[Do Scripts]>>
+14:34:41: >>[Do Scripts]>>
 
 Objective: set reader to Quick Chip mode = 02 (USB/ HID to USB/ KBD), reader MUST have 5C terminal data. 02 = CT, CL and MSR would be active.
 --------------------
@@ -28,9 +24,9 @@ OUT: 56 69 56 4F 74 65 63 68 32 00 61 01 00 10 03 00 00 02 00 45 4E 03 00 82 23 
 ASCII: Otech2 a        EN  ‚#    
 Error! >>>> Expect OUT:EXR: 04 00 00 00
 >>> 77-86 Set security = enable
-Pack L = 17-5669564F7465636832007700000077BF00
+Pack L = 17-5669564F746563683200770A0000B07E00
 CMD: 56 69 56 4F 74 65 63 68 32 00 77 86 00 04 00 01 01 00 46 4D 
-OUT: 56 69 56 4F 74 65 63 68 32 00 77 00 00 00 77 BF 
+OUT: 56 69 56 4F 74 65 63 68 32 00 77 0A 00 00 B0 7E 
 ASCII: Otech2 w  
 >>> 77-86 set sps + hid ble fw
 Pack L = 17-5669564F7465636832007700000077BF00
@@ -88,8 +84,7 @@ ASCII: Otech2
 --------------------
 >>> Reader UI verify (refer to spec)
 MESSAGECK: LED 1 is flash status
-EXR: 56 69 56 4F 74 65 63 68 32 00 01 00 00 00
-Error! >>>> User Judgment Fail:MESSAGECK: LED 1 is flash status
+User Judgment Pass
 
 --------------------
 >>> Reader PMC verify (refer to spec)

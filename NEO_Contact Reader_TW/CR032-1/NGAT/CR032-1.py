@@ -2,6 +2,7 @@
 # Converted from CR032-1.pts. SAM cards must be inserted. Commands and timeouts are in CR032-1.txt (TID:...).
 
 import clr
+import re
 import time
 clr.AddReference("Microsoft.VisualBasic")
 from Microsoft.VisualBasic import Interaction
@@ -24,11 +25,46 @@ spent_ms = 0         # response time of the last command
 watch = Stopwatch.StartNew()
 
 
+def read_frame(ms):
+    # Read a frame that arrives without a new command, "" = nothing
+    if DL.bIsStopRun:
+        return ""
+    try:
+        reply = str(DL.GetResponse(ms) or "").upper()
+    except Exception:
+        reply = ""
+    if "STOPPED" in reply:
+        return ""
+    reply = " ".join(re.findall("..", "".join(reply.split())))
+    if reply:
+        DL.SetWindowText("Black", "RX data: " + reply)
+    return reply
+
+
+def drain():
+    # Frames that arrived before the next command do not count
+    for i in range(20):
+        if not read_frame(50):
+            break
+
+
+def wait_answer(start, timeout_ms):
+    # Only display messages (61-01) so far: the answer of the reader comes after them
+    while not replies and not DL.bIsStopRun and watch.Elapsed.TotalMilliseconds - start < timeout_ms:
+        reply = read_frame(100)
+        if reply and reply[30:35] != "61 01":
+            replies.append(reply)
+        elif not reply:
+            time.sleep(0.01)
+
+
 def send(name, command, timeout_ms):
     # Send a command of the .txt file by its name (TID:...) and keep the replies.
     # command and timeout_ms are only used when NGAT cannot run the name.
     global spent_ms
     del replies[:]
+    drain()
+    start = watch.Elapsed.TotalMilliseconds
     try:
         answered = DL.SendCommand(name)
     except Exception as e:
@@ -37,6 +73,9 @@ def send(name, command, timeout_ms):
     if answered:
         read_replies()
         spent_ms = DL.nSpentTime
+        if not replies:
+            wait_answer(start, timeout_ms)
+            spent_ms = watch.Elapsed.TotalMilliseconds - start
     if not replies:
         DL.SetWindowText("Orange", "[" + name + "] no response")
 
@@ -54,13 +93,14 @@ def read_replies():
         reply = spaced(DL.Get_RXResponse(i))
         if not reply:
             break
-        replies.append(reply)
+        if reply[30:35] != "61 01":
+            replies.append(reply)
 
 
 def wait(name):
     # Check the replies of the last command: 1 = expected reply received in time, 0 = not
     hits = [i for i, reply in enumerate(replies) if RX[name] in reply]
-    if not (hits and DL.Check_RXResponse(hits[0], RX[name], False)):
+    if not hits:
         DL.SetWindowText("Orange", "[" + name + "] not received")
         return 0
     if spent_ms > LIMIT_MS:
@@ -127,6 +167,9 @@ if result:
 if not result:
     fail("Final result = FAILED")
 
+if DL.bIsStopRun and DL.fails == 0:
+    DL.fails = 1
+    DL.SetWindowText("Red", "***** FAIL ***** Stopped by the user")
 if DL.fails + DL.warnings > 0:
     DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails))
 else:

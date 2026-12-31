@@ -1,169 +1,228 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-# EVT011 - Stress test (> 12 h): set test count, start, stop, read verified count, remove file
-# Converted from EVT011.pts. The .pts has no executable test steps, only a written procedure;
-# this script runs that procedure. Expected response status (99 00) is assumed (no Docklight receive sequence).
-# Commands are the TIDs in EVT011.txt (NGAT adds the ViVOtech2 header, length and CRC).
-import sys
+# EVT011: stress test, should run for more than 12 hours.
+# The 12 hours are only a reminder: a shorter test is not a FAIL, the test time is shown in the result.
+# EVT011.pts only describes the steps in its comments; this script runs them:
+#   0. Reader is under Deactivated mode.
+#   1. Set Test Count-M     2. ON (non-stop test)     3. OFF (after more than 12 hours)
+#   4. Get Verified Count: all fail counts must be 0
+#   5. Remove File, then Get Verified Count again: the record must be clear
+# Every command must be answered with 99 00.
+# ON and OFF reboot the reader: the script waits before it sends the next command.
+# The commands are also in EVT011.txt, to send them by hand.
 import time
-import re
+
 RetOfStep = True
-Result= True
+Result = True
 
-Key='0123456789abcdeffedcba9876543210'
-MacKey='0123456789abcdeffedcba9876543210'
-PAN=''
-strKey = '0123456789ABCDEFFEDCBA9876543210'
+MIN_HOURS = 12        # only a reminder for the operator, a shorter test is not a FAIL
+HDR = "56 69 56 4F 74 65 63 68 32 00".split()
 
-HDR = "56 69 56 4F 74 65 63 68 32 00"
-fail_log = []   # failed items, shown in the final summary
+REBOOT_WAIT = 15      # seconds to wait after ON and OFF, the reader reboots
 
+# Same commands as in EVT011.txt (NGAT adds the header, length and CRC)
+COMMANDS = {
+    "Stress Test - Set Test Count-M":   "99 10 04 03 0A 0A 0A 0A 0A",
+    "Stress Test - ON":                 "99 10 02",
+    "Stress Test - OFF":                "99 10 01",
+    "Stress Test - Get Verified Count": "99 10 03",
+    "Stress Test - Remove File":        "99 10 05",
+}
+PING = "18 01"
+TIMEOUT_MS = 3000
 
-def responses():
-    # All responses received for the last command, as "XX XX ..." strings
-    out = []
-    for i in range(10):
-        try:
-            r = DL.Get_RXResponse(i)
-        except Exception:
-            break
-        if r is None or str(r).strip() == "":
-            break
-        out.append(" ".join(str(r).upper().split()))
-    return out
+# Get Verified Count data: 7 counts of 3 bytes, then 6 bytes Test Timing Setting (27 bytes)
+COUNTS = ["Test cycles", "NFC Fail Count", "Flash Fail Count", "Backlight Fail Count",
+          "Beeper Fail Count", "LED Fail Count", "LCD Fail Count"]
+DATA_LENGTH = 27
 
+# Test sequence shown to the operator (same order as the fail counts)
+SEQUENCE = ["1: NFC test", "2: Flash test", "3: Backlight test",
+            "4: Beeper test", "5: LED test", "6: LCD test"]
 
-def has(pattern, data):
-    # True if the pattern is in the data ("??" = any byte)
-    rx = ""
-    for tk in pattern.split():
-        rx += "[0-9A-F]{2} ?" if tk == "??" else re.escape(tk) + " ?"
-    return re.search(rx, data + " ") is not None
+fail_log = []         # failed items, shown in the final summary
+test_time = {"start": None, "seconds": None}     # start of the test and test time in seconds
 
 
-def step(tid, expect, label=None):
-    # Send a TID and check the response contains HDR + expect
-    DL.SendCommand(tid)
-    ok = has(HDR + " " + expect, " ".join(responses()))
-    name = label if label else expect
-    if ok:
-        DL.SetWindowText("Green", "[" + name + "] received")
-    else:
-        DL.SetWindowText("Red", "[" + name + "] not received")
-    time.sleep(0.5)
-    return ok
-
-
-def section(title):
-    DL.SetWindowText("Black", "")
-    DL.SetWindowText("Blue", "--- " + title)
-
-
-def setup_fail(item):
+def fail(item):
     DL.fails = DL.fails + 1
-    fail_log.append("[Setup] " + item + " FAIL, remaining tests skipped")
-    DL.SetWindowText("Red", item + ": FAIL!")
+    fail_log.append(item)
+    DL.SetWindowText("Red", "** FAIL ** " + item)
 
 
-def resp_data(cmd):
-    # Data bytes of the first "<cmd> 00" response of the last command (header/length/CRC removed)
-    for r in responses():
-        b = r.replace(" ", "")
-        b = [b[i:i + 2] for i in range(0, len(b), 2)]
-        h = HDR.split()
-        for k in range(len(b) - 13):
-            if b[k:k + 10] == h and b[k + 10] == cmd and b[k + 11] == "00":
-                n = int(b[k + 12], 16) * 256 + int(b[k + 13], 16)
-                return b[k + 14:k + 14 + n]
-    return None
+def send_command(command):
+    # Send one command. Returns the reply as a list of bytes, [] if there is no reply.
+    # SendIOCommand is used because SendCommand can fail after a reader reboot.
+    if DL.bIsStopRun:
+        raise Exception("Stopped by user")
+    start = time.time()
+    DL.SendIOCommand("IDG", command, TIMEOUT_MS, 1)
+    if (time.time() - start) * 1000 >= TIMEOUT_MS:
+        return []                         # no reply: NGAT still holds the old reply, do not read it
+    reply = "".join(str(DL.Get_RXResponse(0)).upper().split())
+    return [reply[i:i + 2] for i in range(0, len(reply), 2)]
 
 
-# Get Verified Count data: 8 fields of 3 bytes
-FIELDS = ["Test cycles", "NFC Fail Count", "Flash Fail Count", "Backlight Fail Count",
-          "Beeper Fail Count", "LED Fail Count", "LCD Fail Count", "Test Timing Setting"]
+def send(name):
+    # Send one command. Returns the data bytes of the 99 00 reply, or None if there is no such reply.
+    DL.SetWindowText("Black", "")
+    DL.SetWindowText("Blue", "--- " + name)
+    reply = send_command(COMMANDS[name])
+    if len(reply) < 16 or reply[:12] != HDR + ["99", "00"]:
+        return None
+    length = int(reply[12] + reply[13], 16)
+    return reply[14:14 + length]
+
+
+def wait_reboot():
+    DL.SetWindowText("Black", "The reader reboots, wait %d seconds..." % REBOOT_WAIT)
+    time.sleep(REBOOT_WAIT)
+
+
+def wait_for_reader():
+    # Send Ping until the reader answers again
+    for i in range(10):
+        if send_command(PING)[:12] == HDR + ["18", "00"]:
+            DL.SetWindowText("Green", "The reader is ready")
+            return
+        time.sleep(1)
+    fail("The reader does not answer after the reboot")
+
+
+def send_ok(name):
+    # Send one command that must be answered with 99 00
+    if send(name) is None:
+        fail(name + ": no 99 00 reply")
+        return False
+    DL.SetWindowText("Green", "[99 00] received")
+    return True
+
+
+def read_counts():
+    # Send Get Verified Count and show every field. Returns the 7 counts, or None if the reply is wrong.
+    name = "Stress Test - Get Verified Count"
+    data = send(name)
+    if data is None:
+        fail(name + ": no 99 00 reply")
+        return None
+    if len(data) != DATA_LENGTH:
+        fail("%s: %d data bytes, expected %d" % (name, len(data), DATA_LENGTH))
+        return None
+
+    counts = []
+    for i in range(len(COUNTS)):
+        field = data[i * 3:i * 3 + 3]
+        counts.append(int("".join(field), 16))
+        DL.SetWindowText("Black", "Data[%d-%d] %s: %s = %d" % (i * 3, i * 3 + 2, COUNTS[i], " ".join(field), counts[i]))
+    DL.SetWindowText("Black", "Data[21-26] Test Timing Setting: " + " ".join(data[21:]))
+    return counts
+
+
+def run_time_text(seconds):
+    seconds = int(seconds)
+    return "%d h %02d min %02d s" % (seconds // 3600, seconds % 3600 // 60, seconds % 60)
+
+
+def record_test_time():
+    # Keep the test time for the result. Does nothing if the test did not start or is already recorded.
+    if test_time["start"] is None or test_time["seconds"] is not None:
+        return
+    test_time["seconds"] = time.time() - test_time["start"]
+    DL.SetWindowText("Black", "Test time: " + run_time_text(test_time["seconds"]))
+    if test_time["seconds"] <= MIN_HOURS * 3600:
+        DL.SetWindowText("Orange", "Reminder: the test should run more than %d hours" % MIN_HOURS)
+
+
+def wait_for_operator():
+    # Wait until the operator stops the test
+    # The window has a YES and a NO button. Keep the text short (4 lines), the window is small.
+    DL.SetWindowText("Black", "Test sequence: " + ", ".join(SEQUENCE))
+    while True:
+        if DL.ShowMessageBox("Stress Test", "Stress test is running (non-stop). Test sequence:\r\n"
+                             + "   ".join(SEQUENCE[:3]) + "\r\n"
+                             + "   ".join(SEQUENCE[3:]) + "\r\n"
+                             + "Run MORE than %d hours, then click YES to stop." % MIN_HOURS, 0) != 1:
+            if DL.bIsStopRun:
+                raise Exception("Stopped by user")
+            continue                      # NO: keep running
+        seconds = time.time() - test_time["start"]
+        if seconds > MIN_HOURS * 3600:
+            return
+        # Less than 12 hours: remind the operator, so that a wrong click does not end a long test
+        if DL.ShowMessageBox("Stress Test", "The test ran only " + run_time_text(seconds) + ".\r\n"
+                             "It should run more than %d hours.\r\n"
+                             "YES = stop now, NO = keep running" % MIN_HOURS, 0) == 1:
+            return
+
+
+def stress_test():
+    # 0. Pre-condition
+    if DL.ShowMessageBox("", "Is the reader under Deactivated mode?", 0) != 1:
+        fail("Reader is not under Deactivated mode, test not started")
+        return
+
+    # 1. and 2. Set the test count and start the test
+    if not send_ok("Stress Test - Set Test Count-M"):
+        return
+    if not send_ok("Stress Test - ON"):
+        # The test may be running although the reply is missing: stop and end it
+        wait_reboot()
+        send("Stress Test - OFF")
+        wait_reboot()
+        wait_for_reader()
+        send_ok("Stress Test - Remove File")
+        return
+    test_time["start"] = time.time()
+    wait_reboot()
+
+    # 3. Stop the test, the operator decides when
+    wait_for_operator()
+    record_test_time()
+    send_ok("Stress Test - OFF")
+    wait_reboot()
+    wait_for_reader()
+
+    # 4. All fail counts must be 0
+    counts = read_counts()
+    if counts is not None:
+        if counts[0] == 0:
+            fail("Test cycles = 0, no test cycle was finished")
+        bad = ["%s = %d" % (COUNTS[i], counts[i]) for i in range(1, len(COUNTS)) if counts[i] != 0]
+        if bad:
+            fail("Verified count: " + ", ".join(bad))
+        else:
+            DL.SetWindowText("Green", "All fail counts are 0")
+
+    # 5. Clear the record, then read it again.
+    # Always sent, also after a failure: the stress test only ends with Remove File.
+    if not send_ok("Stress Test - Remove File"):
+        return
+    counts = read_counts()
+    if counts is None:
+        return
+    if any(counts):
+        fail("Record is not clear after Remove File")
+    else:
+        DL.SetWindowText("Green", "Record is clear")
+
 
 # ---------------- TEST BEGINS ----------------
 DL.SetWindowText("Blue", "TEST CASE: EVT011")
-result = True
+try:
+    stress_test()
+except Exception as e:
+    record_test_time()
+    fail("Script stopped: " + str(e))
 
-# ---- 0. Pre-condition (OK = Yes, Cancel = No)
-if DL.ShowMessageBox("", "Is the reader under Deactivated mode?", 0) != 1:
-    result = False
-    setup_fail("Reader is under Deactivated mode")
-
-# ---- 1./2. Set test count and start the non-stop stress test
-for title, tid in [("1. Stress Test - Set Test Count-M", "Stress Test - Set Test Count-M"),
-                   ("2. Stress Test - ON (non-stop test)", "Stress Test - ON")]:
-    if not result:
-        break
-    section(title)
-    result = step(tid, "99 00")
-    if not result:
-        setup_fail(tid)
-
-# ---- 3. Stop the stress test manually after more than 12 hours
-if result:
-    section("3. Stress Test - OFF")
-    DL.ShowMessageBox("Stress Test", "Stress test is running (non-stop).\r\nLet it run MORE than 12 hours, then click OK to stop it.", 0)
-    result = step("Stress Test - OFF", "99 00")
-    if not result:
-        setup_fail("Stress Test - OFF")
-
-# ---- 4. Read the verified count and check for fail items
-if result:
-    DL.SetWindowText("Black", "")
-    DL.SetWindowText("Blue", "==================== [1/1] 4. Stress Test - Get Verified Count ====================")
-    try:
-        ok = step("Stress Test - Get Verified Count", "99 00")
-        data = resp_data("99") if ok else None
-        if not ok:
-            DL.SetWindowText("Red", "** FAIL **")
-            fail_log.append("[Stress Test - Get Verified Count] 99 00 FAIL")
-            DL.fails = DL.fails + 1
-        elif data is None or len(data) < 24:
-            DL.SetWindowText("Red", "Data length < 24 bytes: FAIL")
-            fail_log.append("[Stress Test - Get Verified Count] data length FAIL")
-            DL.fails = DL.fails + 1
-        else:
-            bad = []
-            for j, name in enumerate(FIELDS):
-                v = int("".join(data[j * 3:j * 3 + 3]), 16)
-                txt = "Data[%d-%d] %s = %d (%s)" % (j * 3, j * 3 + 2, name, v, " ".join(data[j * 3:j * 3 + 3]))
-                if 1 <= j <= 6 and v != 0:
-                    bad.append(name)
-                    DL.SetWindowText("Red", txt + ": FAIL")
-                else:
-                    DL.SetWindowText("Black", txt)
-            if bad:
-                DL.SetWindowText("Red", "** FAIL **")
-                fail_log.append("[Stress Test - Get Verified Count] " + ", ".join(bad) + " FAIL")
-                DL.fails = DL.fails + 1
-            else:
-                DL.SetWindowText("Green", "No fail item: PASS")
-    except Exception as e:
-        DL.SetWindowText("Red", "Script error: " + str(e))
-        fail_log.append("[Stress Test - Get Verified Count] Script error: " + str(e))
-        DL.fails = DL.fails + 1
-
-    # ---- 5. Clear record and setting
-    section("5. Stress Test - Remove File")
-    if not step("Stress Test - Remove File", "99 00"):
-        DL.SetWindowText("Red", "** FAIL **")
-        fail_log.append("[Stress Test - Remove File] 99 00 FAIL")
-        DL.fails = DL.fails + 1
-
-# ---------------- Result ----------------
+# ---------------- RESULT ----------------
 DL.SetWindowText("Black", "")
-DL.SetWindowText("Black", "---------- END OF TEST ----------")
-if DL.fails == 0 and result:
-    DL.SetWindowText("Green", "Result = PASSED")
-else:
+time_line = ""
+if test_time["seconds"] is not None:
+    time_line = "\r\n Test time: " + run_time_text(test_time["seconds"])
+    if test_time["seconds"] <= MIN_HOURS * 3600:
+        time_line += " (less than %d hours)" % MIN_HOURS
+if DL.fails + DL.warnings > 0:
     DL.SetWindowText("Red", "Result = FAILED")
-
-if (0 < (DL.fails + DL.warnings)):
-    msg = "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails)
-    if fail_log:
-        msg += "\r\n Failed items:\r\n  " + "\r\n  ".join(fail_log)
-    DL.setText("RED", msg)
+    DL.setText("RED", "[Test Result] - Fail\r\n Warning:" + str(DL.warnings) + "\r\n Fail:" + str(DL.fails) + time_line
+               + "\r\n Failed items:\r\n  " + "\r\n  ".join(fail_log))
 else:
-    DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0")
+    DL.SetWindowText("Green", "Result = PASSED")
+    DL.setText("GREEN", "[Test Result] - PASS\r\n Warning:0\r\n Fail:0" + time_line)

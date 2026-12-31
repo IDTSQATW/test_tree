@@ -1,6 +1,6 @@
 DL_SCRIPTVERSION
 1
-26453
+3618
 
 '------------------------------------------------------------
 ' SCRIPT SETUP
@@ -166,7 +166,7 @@ End Function
 '      Data[12-14] :  Beeper Fail Count
 '      Data[15-17] :  LED Fail Count
 '      Data[18-20] :  LCD Fail Count
-'      Data[21-23] :  Test Timing Setting
+'      Data[21-26] :  Test Timing Setting
 
 '5. cmd "Stress Test - Remove File" --> clear record and setting
 '------------------------------------------------------------
